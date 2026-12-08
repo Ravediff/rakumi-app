@@ -72,9 +72,7 @@
   <footer>Rakumi hosts no video or manga files. Streams and pages come from third-party providers.</footer>
 </main>
 <script>
-  // Works out the repo from the GitHub Pages address (user.github.io/repo/), so nothing is hard-coded.
-  const user = location.hostname.split('.')[0];
-  const repo = location.pathname.split('/').filter(Boolean)[0] || '';
+  const user = 'Ravediff', repo = 'rakumi-app';
   const base = `https://github.com/${user}/${repo}`;
   document.getElementById('dl').href = `${base}/releases/latest/download/Rakumi.apk`;
   document.getElementById('rel').href = `${base}/releases`;
