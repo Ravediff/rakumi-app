@@ -1,5 +1,10 @@
 # Patch notes
 
+## v1.2.1 — 8 December 2026
+
+- A dark strip now sits behind the status bar, so the clock and icons stay readable when you scroll.
+- After you allow Rakumi to install updates, the update now carries on by itself when you come back to the app.
+
 ## v1.2 — 8 December 2026
 
 A fresh look, landscape everywhere, and the app now updates itself.

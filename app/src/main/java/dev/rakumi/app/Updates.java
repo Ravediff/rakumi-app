@@ -34,6 +34,8 @@ public final class Updates {
     static final String LATEST = "https://api.github.com/repos/Ravediff/rakumi-app/releases/latest";
     static final long EVERY = 6L * 60 * 60 * 1000;
     static boolean busy;
+    /** An update waiting for the "install unknown apps" permission: it continues when you come back. */
+    static Release pending;
 
     static final class Release { String version, notes, apk; long size; }
 
@@ -95,18 +97,27 @@ public final class Updates {
                 .show();
     }
 
+    /** Called when the app comes back to the front: carries on with an update that was waiting for permission. */
+    public static void resume(Activity a) {
+        if (pending == null || busy) return;
+        if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) return;
+        Release r = pending;
+        pending = null;
+        download(a, r);
+    }
+
     static void download(Activity a, Release r) {
         if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
             new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle("Allow Rakumi to update itself")
-                    .setMessage("Android needs your OK once: turn on \"Allow from this source\" for Rakumi, then come back and tap Update again.")
+                    .setMessage("Android needs your OK once: turn on \"Allow from this source\" for Rakumi, then come back. The update continues by itself.")
                     .setPositiveButton("Open settings", (d, w) -> {
                         try { a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))); }
                         catch (Exception e) { Ui.toast(a, "Open Settings → Apps → Rakumi → Install unknown apps."); }
                     })
                     .setNegativeButton("Cancel", null)
                     .show();
-            Prefs.updateCheckedAt(0);   // ask again next time the app opens
+            pending = r;
             return;
         }
         LinearLayout box = Ui.col(a);

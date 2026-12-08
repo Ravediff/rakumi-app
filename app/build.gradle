@@ -10,8 +10,8 @@ android {
         applicationId 'dev.rakumi.app'
         minSdk 24          // Android 7.0+, phones, tablets and Android TV / Fire TV
         targetSdk 35
-        versionCode 3
-        versionName '1.2'
+        versionCode 4
+        versionName '1.2.1'
         // The site the app opens. Change it here if the site moves.
         buildConfigField 'String', 'SITE', '"https://rakumi.kalpafernando342.workers.dev"'
         buildConfigField 'String', 'PROXY', '"https://rakumi-proxy.kalpafernando342.workers.dev"'

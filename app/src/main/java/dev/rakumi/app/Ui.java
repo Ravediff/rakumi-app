@@ -118,6 +118,18 @@ public final class Ui {
         if (v.isAttachedToWindow()) v.requestApplyInsets();
     }
 
+    /**
+     * A dark strip behind the status bar, so content scrolling under it doesn't clash with the clock.
+     * Add it last to a FrameLayout; set its alpha to fade it in.
+     */
+    public static View statusScrim(Context c) {
+        View v = new View(c);
+        v.setBackground(fade(GradientDrawable.Orientation.TOP_BOTTOM, 0xF507080D, 0xD907080D));
+        v.setLayoutParams(new FrameLayout.LayoutParams(MATCH, 0, Gravity.TOP));
+        onBars(v, b -> { ViewGroup.LayoutParams lp = v.getLayoutParams(); lp.height = b[1]; v.setLayoutParams(lp); });
+        return v;
+    }
+
     /** Keeps v's own padding and adds the bar sizes on the chosen sides. */
     public static void pad(View v, boolean left, boolean top, boolean right, boolean bottom) {
         int pl = v.getPaddingLeft(), pt = v.getPaddingTop(), pr = v.getPaddingRight(), pb = v.getPaddingBottom();

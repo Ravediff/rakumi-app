@@ -41,6 +41,8 @@ public class MainActivity extends Activity {
 
     FrameLayout content;
     LinearLayout nav;
+    View scrim;
+    float homeScrim = 0;
     int tab = 0, shown = -1;
     final View[] pages = new View[4];
     static final String[] TABS = {"Home", "Search", "Library", "Settings"};
@@ -121,7 +123,11 @@ public class MainActivity extends Activity {
             Ui.pad(content, true, false, true, false);
         }
         root.setBackgroundColor(Ui.BG);
-        setContentView(root);
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(root, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        scrim = Ui.statusScrim(this);
+        frame.addView(scrim);
+        setContentView(frame);
         shown = -1;
         show(tab);
     }
@@ -144,6 +150,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Updates.resume(this);
         // Progress may have changed in the reader or player: rebuild what shows it.
         if (shown == 0 && pages[0] != null) refreshContinue();
         if (shown == 2) { pages[2] = null; shown = -1; show(2); }
@@ -166,6 +173,7 @@ public class MainActivity extends Activity {
         if (pages[k] == null) pages[k] = k == 0 ? home() : k == 1 ? search() : k == 2 ? library() : settings();
         content.removeAllViews();
         content.addView(pages[k]);
+        scrim.setAlpha(k == 0 ? homeScrim : 1f);
     }
 
     @Override
@@ -188,6 +196,9 @@ public class MainActivity extends Activity {
     View home() {
         ScrollView sc = new ScrollView(this);
         sc.setVerticalScrollBarEnabled(false);
+        // The strip behind the status bar fades in as the banner scrolls away.
+        homeScrim = 0;
+        sc.setOnScrollChangeListener((v, x, y, ox, oy) -> { homeScrim = Math.min(1f, y / (float) Ui.dp(220)); if (shown == 0) scrim.setAlpha(homeScrim); });
         homeList = Ui.col(this);
         homeList.setPadding(0, 0, 0, Ui.dp(28));
         buildHero();

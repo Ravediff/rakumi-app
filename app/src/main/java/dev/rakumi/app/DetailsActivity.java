@@ -139,6 +139,23 @@ public class DetailsActivity extends Activity {
             two.addView(list, new LinearLayout.LayoutParams(0, Ui.MATCH, 0.54f));
             root.addView(two, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
         }
+        View scrim = Ui.statusScrim(this);
+        scrim.setAlpha(0);
+        root.addView(scrim);
+        float[] fade = {0, 0};
+        Runnable paint = () -> scrim.setAlpha(Math.max(fade[0], fade[1]));
+        list.setOnScrollListener(new AbsListView.OnScrollListener() {
+            public void onScrollStateChanged(AbsListView v, int st) {}
+            public void onScroll(AbsListView v, int first, int visible, int total) {
+                View top = v.getChildAt(0);
+                fade[0] = first > 0 ? 1f : top == null ? 0 : Math.min(1f, Math.max(0, (wide ? v.getPaddingTop() - top.getTop() : -top.getTop()) / (float) Ui.dp(wide ? 40 : 200)));
+                paint.run();
+            }
+        });
+        if (wide) ((View) root.getChildAt(0)).post(() -> {
+            View left = ((LinearLayout) root.getChildAt(0)).getChildAt(0);
+            left.setOnScrollChangeListener((v, x, y, ox, oy) -> { fade[1] = Math.min(1f, y / (float) Ui.dp(160)); paint.run(); });
+        });
         backButton();
         if (manga) { if (!chapters.isEmpty()) { listNote.setText(chapters.size() + " chapters"); fillRows(); } }
         else {
