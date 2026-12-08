@@ -1,0 +1,351 @@
+package dev.rakumi.app;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * Episode player. The video itself comes from the embed servers, so it plays in a WebView; everything
+ * around it (servers, episodes, tracking, failover) is native.
+ */
+public class WatchActivity extends Activity {
+
+    static Media media;
+
+    Media m;
+    int ep;
+    String server;
+    final Set<String> tried = new HashSet<>();
+    boolean alive, marked, logged;
+    long lastSave, playStart;
+    double playedSec;
+
+    FrameLayout root, playerBox;
+    WebView web;
+    ScrollView below;
+    TextView titleView, hint, prevBtn, nextBtn;
+    LinearLayout serverRow;
+    View customView;
+    WebChromeClient.CustomViewCallback customCb;
+
+    final Runnable watchdog = () -> { if (!alive) failover(); };
+    final Runnable ticker = new Runnable() {
+        @Override public void run() {
+            // Backup servers send no progress: count time on screen instead, and call it watched at 70%.
+            if (!isControl() && playStart > 0 && !marked && m.duration > 0) {
+                double sec = playedSec + (System.currentTimeMillis() - playStart) / 1000.0;
+                if (sec > m.duration * 60 * 0.7) markWatched();
+            }
+            Net.MAIN.postDelayed(this, 15000);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        Ui.init(this);
+        m = media;
+        if (m == null) { finish(); return; }
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        ep = Math.max(1, getIntent().getIntExtra("ep", 1));
+        server = Prefs.server();
+
+        root = new FrameLayout(this);
+        root.setBackgroundColor(Ui.BG);
+        LinearLayout page = Ui.col(this);
+        root.addView(page, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+
+        playerBox = new FrameLayout(this);
+        playerBox.setBackgroundColor(Color.BLACK);
+        page.addView(playerBox, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+        buildWeb();
+
+        below = new ScrollView(this);
+        LinearLayout info = Ui.col(this);
+        info.setPadding(Ui.dp(16), Ui.dp(14), Ui.dp(16), Ui.dp(24));
+        below.addView(info);
+        page.addView(below, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
+
+        titleView = Ui.text(this, "", 18, Ui.TEXT, true);
+        info.addView(titleView);
+        LinearLayout nav = Ui.row(this);
+        prevBtn = Ui.button(this, "‹ Previous", false, v -> go(ep - 1));
+        nextBtn = Ui.button(this, "Next episode ›", true, v -> go(ep + 1));
+        nav.addView(prevBtn);
+        nav.addView(nextBtn, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(8), 0, 0, 0));
+        nav.addView(Ui.button(this, "Details", false, v -> finish()), Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(8), 0, 0, 0));
+        info.addView(nav, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(12), 0, 0));
+
+        info.addView(Ui.text(this, "Server", 14, Ui.MUTED, true), Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(18), 0, Ui.dp(6)));
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        serverRow = Ui.row(this);
+        hs.addView(serverRow);
+        info.addView(hs);
+        hint = Ui.text(this, "", 13, Ui.MUTED, false);
+        info.addView(hint, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
+        info.addView(Ui.text(this, "If a server doesn't play, pick another one. Audio: "
+                + ("en".equals(Prefs.audio()) ? "English dub" : "Japanese (subtitles)") + " · change it in Settings.", 12, Ui.FAINT, false),
+                Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(14), 0, 0));
+
+        setContentView(root);
+        fit(getResources().getConfiguration());
+        load(false);
+        Net.MAIN.postDelayed(ticker, 15000);
+    }
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    void buildWeb() {
+        web = new WebView(this);
+        web.setBackgroundColor(Color.BLACK);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setSupportMultipleWindows(false);   // pop-up ads go nowhere
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
+        s.setUserAgentString(s.getUserAgentString().replace("; wv", ""));
+        web.addJavascriptInterface(new Bridge(), "RakumiPlayer");
+        web.setWebViewClient(new WebViewClient() {
+            // The wrapper page never navigates away; embeds that try to redirect the top page are ignored.
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return r.isForMainFrame(); }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onShowCustomView(View view, CustomViewCallback cb) {
+                if (customView != null) { cb.onCustomViewHidden(); return; }
+                customView = view; customCb = cb;
+                root.addView(view, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+                immersive(true);
+                if (!Ui.isTv()) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            }
+            @Override public void onHideCustomView() { exitFullscreen(); }
+        });
+        playerBox.addView(web, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+    }
+
+    void exitFullscreen() {
+        if (customView == null) return;
+        root.removeView(customView);
+        customView = null;
+        if (customCb != null) customCb.onCustomViewHidden();
+        customCb = null;
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        immersive(getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE);
+    }
+
+    /** Portrait: a 16:9 player with the controls under it. Landscape or TV: the player fills the screen. */
+    void fit(Configuration c) {
+        boolean full = Ui.isTv() || c.orientation == Configuration.ORIENTATION_LANDSCAPE;
+        int w = getResources().getDisplayMetrics().widthPixels;
+        playerBox.getLayoutParams().height = full && !Ui.isTv() ? Ui.MATCH : Math.round(w * 9 / 16f);
+        if (Ui.isTv()) playerBox.getLayoutParams().height = Math.round(getResources().getDisplayMetrics().heightPixels * 0.72f);
+        playerBox.requestLayout();
+        below.setVisibility(full && !Ui.isTv() ? View.GONE : View.VISIBLE);
+        immersive(full && !Ui.isTv());
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        fit(c);
+    }
+
+    void immersive(boolean on) {
+        //noinspection deprecation
+        getWindow().getDecorView().setSystemUiVisibility(on
+                ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                : View.SYSTEM_UI_FLAG_VISIBLE);
+    }
+
+    boolean isControl() { return "vidrift".equals(server); }
+    int total() { return m.available() > 0 ? m.available() : Integer.MAX_VALUE; }
+
+    void paint() {
+        titleView.setText(m.title + " · Episode " + ep);
+        prevBtn.setEnabled(ep > 1); prevBtn.setAlpha(ep > 1 ? 1 : .4f);
+        boolean hasNext = ep < total();
+        nextBtn.setEnabled(hasNext); nextBtn.setAlpha(hasNext ? 1 : .4f);
+        serverRow.removeAllViews();
+        for (String k : Servers.ORDER) {
+            TextView c = Ui.chip(this, Servers.name(k), k.equals(server), v -> { if (!k.equals(server)) { server = k; tried.clear(); load(false); } });
+            serverRow.addView(c, Ui.lp(Ui.WRAP, Ui.WRAP, 0, 0, Ui.dp(8), 0));
+        }
+    }
+
+    static String attr(String s) { return s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;"); }
+
+    void load(boolean auto) {
+        if (!auto) tried.clear();
+        alive = false; marked = false; logged = false;
+        stopClock();
+        Net.MAIN.removeCallbacks(watchdog);
+        if (Prefs.autoFailover()) Net.MAIN.postDelayed(watchdog, 25000);
+        hint.setText("");
+        paint();
+
+        JSONObject w = Store.watching(m.id);
+        int start = 0;
+        if (w != null && w.optInt("ep") == ep) {
+            double t = w.optDouble("time", 0), d = w.optDouble("duration", 0);
+            if (t > 10 && (d <= 0 || t / d < 0.92)) start = (int) t;
+        }
+        String src = Servers.url(server, m, ep, Prefs.audio(), start);
+        // A tiny page on the site's own address holds the embed and passes the player's messages to the app.
+        String html = "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
+                + "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style></head><body>"
+                + "<iframe id=f src=\"" + attr(src) + "\" allow=\"autoplay; fullscreen; picture-in-picture; encrypted-media\" allowfullscreen referrerpolicy=origin></iframe>"
+                + "<script>var f=document.getElementById('f');"
+                + "f.addEventListener('load',function(){RakumiPlayer.loaded()});"
+                + "addEventListener('message',function(e){if(e.source!==f.contentWindow)return;try{var d=e.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(x){return}}"
+                + "if(d&&typeof d==='object'&&typeof d.type==='string')RakumiPlayer.msg(JSON.stringify({type:d.type,currentTime:d.currentTime,duration:d.duration,anilist:d.anilist||null}))}catch(x){}});"
+                + (isControl() ? "f.addEventListener('load',function(){f.contentWindow.postMessage({type:'vidrift:get-state'},'*')});" : "")
+                + "</script></body></html>";
+        web.loadDataWithBaseURL(Net.SITE + "/watch", html, "text/html", "utf-8", null);
+    }
+
+    /** Next server nobody tried for this episode. */
+    void failover() {
+        Net.MAIN.removeCallbacks(watchdog);
+        if (!Prefs.autoFailover()) return;
+        tried.add(server);
+        String next = null;
+        for (String k : Servers.ORDER) if (!tried.contains(k)) { next = k; break; }
+        if (next == null) { hint.setText("None of the servers played this episode. Try again later, or switch audio in Settings."); return; }
+        String from = Servers.name(server);
+        server = next;
+        Ui.toast(this, from + " didn't load · switched to " + Servers.name(next));
+        load(true);
+    }
+
+    void go(int n) {
+        if (n < 1 || n > total()) return;
+        ep = n;
+        load(false);
+        below.scrollTo(0, 0);
+    }
+
+    void markWatched() {
+        if (marked) return;
+        marked = true;
+        JSONObject t = Store.track("anime", m.id);
+        int have = t == null ? 0 : t.optInt("progress", 0);
+        if (ep > have) Store.progress(m, ep);
+        if (m.episodes > 0 && ep >= m.episodes) Store.setStatus(m, "completed");
+    }
+
+    void firstPlay() {
+        if (logged) return;
+        logged = true;
+        Store.addHistory(m, "Episode " + ep);
+        JSONObject t = Store.track("anime", m.id);
+        if (t == null || "planning".equals(t.optString("status"))) Store.setStatus(m, "current");
+        if (!isControl()) Store.saveWatching(m, ep, 0, 0);
+    }
+
+    void stopClock() { if (playStart > 0) playedSec += (System.currentTimeMillis() - playStart) / 1000.0; playStart = 0; if (!logged) playedSec = 0; }
+
+    /** Messages from the player page (main thread). */
+    void onMsg(JSONObject d) {
+        String type = d.optString("type");
+        if (!type.startsWith("vidrift:")) return;
+        if (!"vidrift:wont-play".equals(type)) { alive = true; Net.MAIN.removeCallbacks(watchdog); }
+        switch (type) {
+            case "vidrift:wont-play":
+                failover();
+                return;
+            case "vidrift:episode":
+            case "vidrift:unpaused": {
+                JSONObject al = d.optJSONObject("anilist");
+                if (al != null && al.optInt("id") == m.id && al.optInt("episode", ep) != ep) { ep = al.optInt("episode"); marked = false; logged = false; paint(); }
+                break;
+            }
+            case "vidrift:ended": {
+                markWatched();
+                if (ep < total()) Store.saveWatching(m, ep + 1, 0, 0);
+                return;
+            }
+            default:
+        }
+        if ("vidrift:unpaused".equals(type) || "vidrift:progress".equals(type)) firstPlay();
+        double cur = d.optDouble("currentTime", -1), dur = d.optDouble("duration", 0);
+        if (("vidrift:progress".equals(type) || "vidrift:paused".equals(type)) && dur > 0 && cur >= 0) {
+            long now = System.currentTimeMillis();
+            if (!"vidrift:progress".equals(type) || now - lastSave > 5000) {
+                lastSave = now;
+                if (cur > 10) Store.saveWatching(m, ep, cur, dur);
+            }
+            if (cur / dur > 0.85) markWatched();
+        }
+    }
+
+    class Bridge {
+        @JavascriptInterface public void loaded() {
+            Net.MAIN.post(() -> {
+                if (isControl()) { Net.MAIN.removeCallbacks(watchdog); if (Prefs.autoFailover()) Net.MAIN.postDelayed(watchdog, 15000); }
+                else {
+                    // Backup players don't talk to us: a page that loads counts as working.
+                    alive = true; Net.MAIN.removeCallbacks(watchdog);
+                    playStart = System.currentTimeMillis();
+                    firstPlay();
+                }
+            });
+        }
+        @JavascriptInterface public void msg(String json) {
+            try { JSONObject d = new JSONObject(json); Net.MAIN.post(() -> onMsg(d)); } catch (Exception ignored) {}
+        }
+    }
+
+    @Override protected void onPause() { super.onPause(); stopClock(); web.onPause(); }
+    @Override protected void onResume() { super.onResume(); web.onResume(); if (logged && !isControl()) playStart = System.currentTimeMillis(); }
+
+    @Override
+    protected void onDestroy() {
+        Net.MAIN.removeCallbacks(watchdog);
+        Net.MAIN.removeCallbacks(ticker);
+        if (web != null) { web.loadUrl("about:blank"); web.destroy(); }
+        super.onDestroy();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            switch (e.getKeyCode()) {
+                case KeyEvent.KEYCODE_MEDIA_NEXT: go(ep + 1); return true;
+                case KeyEvent.KEYCODE_MEDIA_PREVIOUS: go(ep - 1); return true;
+                case KeyEvent.KEYCODE_BACK:
+                    if (customView != null) { exitFullscreen(); return true; }
+                    if (!Ui.isTv() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                        Net.MAIN.postDelayed(() -> setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED), 1500);
+                        return true;
+                    }
+                    break;
+                default:
+            }
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+}

@@ -39,5 +39,12 @@
                 <data android:scheme="https" android:host="rakumi.kalpafernando342.workers.dev" />
             </intent-filter>
         </activity>
+        <activity android:name=".DetailsActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode" />
+        <activity android:name=".ReaderActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode" />
+        <activity android:name=".WatchActivity" android:exported="false" android:hardwareAccelerated="true"
+            android:supportsPictureInPicture="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode" />
     </application>
 </manifest>

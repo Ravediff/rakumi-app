@@ -1,0 +1,33 @@
+package dev.rakumi.app;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+/** App settings. */
+public final class Prefs {
+    private Prefs() {}
+    static SharedPreferences p;
+
+    public static void init(Context c) { if (p == null) p = c.getApplicationContext().getSharedPreferences("settings", Context.MODE_PRIVATE); }
+
+    public static boolean englishTitles() { return p == null || p.getBoolean("englishTitles", true); }
+    public static void englishTitles(boolean v) { p.edit().putBoolean("englishTitles", v).apply(); }
+
+    /** "ja" (subtitles) or "en" (English dub). */
+    public static String audio() { return p.getString("audio", "ja"); }
+    public static void audio(String v) { p.edit().putString("audio", v).apply(); }
+
+    /** "strip" (long strip) or "page" (one page at a time). */
+    public static String readMode() { return p.getString("readMode", "strip"); }
+    public static void readMode(String v) { p.edit().putString("readMode", v).apply(); }
+
+    /** Right-to-left page turns in page mode. */
+    public static boolean rtl() { return p.getBoolean("rtl", false); }
+    public static void rtl(boolean v) { p.edit().putBoolean("rtl", v).apply(); }
+
+    public static boolean autoFailover() { return p.getBoolean("autoFailover", true); }
+    public static void autoFailover(boolean v) { p.edit().putBoolean("autoFailover", v).apply(); }
+
+    public static String server() { return p.getString("server", Servers.ORDER[0]); }
+    public static void server(String v) { p.edit().putString("server", v).apply(); }
+}

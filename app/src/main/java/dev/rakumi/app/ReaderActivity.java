@@ -1,0 +1,391 @@
+package dev.rakumi.app;
+
+import android.app.Activity;
+import android.graphics.Bitmap;
+import android.os.Bundle;
+import android.view.GestureDetector;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.AbsListView;
+import android.widget.BaseAdapter;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Native manga reader. Long strip (scroll) or one page at a time. Tap the page to show the bars, tap again
+ * to hide them. A chapter counts as read (tick, tracker, history) only once you reach its end.
+ */
+public class ReaderActivity extends Activity {
+
+    static Media media;
+
+    String sid, cid;
+    List<Api.Chapter> chapters = new ArrayList<>();
+    List<String> pages = new ArrayList<>();
+    boolean finished, strip;
+    int width, page;
+    final Map<Integer, Integer> heights = new HashMap<>();   // known page heights, so the strip doesn't jump
+
+    FrameLayout root, body;
+    LinearLayout topBar, bottomBar;
+    TextView titleView, pageText, prevBtn, nextBtn, modeBtn;
+    SeekBar seek;
+    ListView listView;
+    ScrollView pageScroll;
+    LinearLayout pageBox;
+    StripAdapter adapter;
+    boolean barsOn = true;
+    final Runnable hideBars = () -> bars(false);
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        Ui.init(this);
+        if (media == null) { finish(); return; }
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        sid = getIntent().getStringExtra("sid");
+        cid = getIntent().getStringExtra("cid");
+        width = getResources().getDisplayMetrics().widthPixels;
+        if (Ui.isTv()) width = Math.min(width, Ui.dp(900));
+        strip = !"page".equals(Prefs.readMode());
+
+        root = new FrameLayout(this);
+        root.setBackgroundColor(0xFF000000);
+        body = new FrameLayout(this);
+        root.addView(body, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        buildBars();
+        setContentView(root);
+
+        List<Api.Chapter> cached = DetailsActivity.CHAPTERS.get(sid);
+        if (cached != null) { chapters = cached; open(cid); }
+        else Net.bg(() -> Api.chapters(sid), c -> { chapters = c; open(cid); }, e -> message("Couldn't load chapters. Check your connection."));
+    }
+
+    // ---------- Bars ----------
+    void buildBars() {
+        topBar = Ui.row(this);
+        topBar.setBackgroundColor(0xEE07080D);
+        topBar.setPadding(Ui.dp(8), Ui.dp(8), Ui.dp(8), Ui.dp(8));
+        TextView back = Ui.button(this, "←", false, v -> finish());
+        topBar.addView(back);
+        titleView = Ui.text(this, media.title, 14, Ui.TEXT, true);
+        titleView.setSingleLine(true);
+        titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        topBar.addView(titleView, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        ((LinearLayout.LayoutParams) titleView.getLayoutParams()).setMargins(Ui.dp(10), 0, Ui.dp(6), 0);
+        prevBtn = Ui.button(this, "‹ Prev", false, v -> neighbour(-1));
+        nextBtn = Ui.button(this, "Next ›", false, v -> neighbour(1));
+        modeBtn = Ui.button(this, "", false, v -> { strip = !strip; Prefs.readMode(strip ? "strip" : "page"); layout(0); paintMode(); });
+        topBar.addView(prevBtn);
+        topBar.addView(nextBtn, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(6), 0, 0, 0));
+        topBar.addView(modeBtn, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(6), 0, 0, 0));
+        paintMode();
+        root.addView(topBar, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.TOP));
+
+        bottomBar = Ui.row(this);
+        bottomBar.setBackgroundColor(0xEE07080D);
+        bottomBar.setPadding(Ui.dp(14), Ui.dp(6), Ui.dp(14), Ui.dp(10));
+        seek = new SeekBar(this);
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar s, int p, boolean user) { if (user) jump(p); }
+            public void onStartTrackingTouch(SeekBar s) { Net.MAIN.removeCallbacks(hideBars); }
+            public void onStopTrackingTouch(SeekBar s) {}
+        });
+        bottomBar.addView(seek, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        pageText = Ui.text(this, "", 13, Ui.MUTED, true);
+        bottomBar.addView(pageText, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(8), 0, 0, 0));
+        root.addView(bottomBar, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM));
+    }
+
+    void paintMode() { modeBtn.setText(strip ? "▤ Strip" : "▯ Page"); }
+
+    /** Shows or hides both bars (and the system bars with them). */
+    void bars(boolean on) {
+        Net.MAIN.removeCallbacks(hideBars);
+        barsOn = on;
+        topBar.animate().translationY(on ? 0 : -topBar.getHeight() - 10).setDuration(200).start();
+        bottomBar.animate().translationY(on ? 0 : bottomBar.getHeight() + 10).setDuration(200).start();
+        //noinspection deprecation
+        getWindow().getDecorView().setSystemUiVisibility(on ? View.SYSTEM_UI_FLAG_VISIBLE
+                : View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        if (on && Ui.isTv()) nextBtn.requestFocus();
+        if (!on && (topBar.hasFocus() || bottomBar.hasFocus())) (strip && listView != null ? listView : root).requestFocus();
+    }
+    void peek() { bars(true); Net.MAIN.postDelayed(hideBars, 2500); }
+
+    void message(String s) {
+        body.removeAllViews();
+        TextView t = Ui.text(this, s, 15, Ui.MUTED, false);
+        t.setGravity(Gravity.CENTER);
+        body.addView(t, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.CENTER));
+        bars(true);
+    }
+
+    // ---------- Chapters ----------
+    int pos() { for (int i = 0; i < chapters.size(); i++) if (chapters.get(i).id.equals(cid)) return i; return -1; }
+    Api.Chapter current() { int p = pos(); return p < 0 ? null : chapters.get(p); }
+    Api.Chapter next(int dir) { int p = pos() + dir; return p >= 0 && p < chapters.size() && pos() >= 0 ? chapters.get(p) : null; }
+    void neighbour(int dir) { Api.Chapter c = next(dir); if (c != null) open(c.id); }
+
+    void open(String chapterId) {
+        cid = chapterId;
+        finished = false;
+        heights.clear();
+        Api.Chapter c = current();
+        titleView.setText(media.title + (c != null ? " · " + Ui.chapterLabel(c.chapter) : ""));
+        prevBtn.setEnabled(next(-1) != null); prevBtn.setAlpha(prevBtn.isEnabled() ? 1 : .4f);
+        nextBtn.setEnabled(next(1) != null); nextBtn.setAlpha(nextBtn.isEnabled() ? 1 : .4f);
+        body.removeAllViews();
+        ProgressBar pb = new ProgressBar(this);
+        body.addView(pb, new FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER));
+        Net.bg(() -> Api.pages(chapterId), p -> {
+            if (!chapterId.equals(cid)) return;
+            if (p.isEmpty()) { message("This chapter has no pages."); return; }
+            pages = p;
+            seek.setMax(pages.size() - 1);
+            layout(0);
+            peek();
+            // Opening a chapter: remember the spot, and put the manga on your list as "Reading".
+            if (c != null) Store.saveReading(media, sid, c.id, c.chapter);
+            JSONObject t = Store.track("manga", media.id);
+            if (t == null || "planning".equals(t.optString("status"))) Store.setStatus(media, "current");
+        }, e -> message("Couldn't load this chapter. Check your connection."));
+    }
+
+    /** Reached the end: tick the chapter, move the tracker on, add it to history. */
+    void done() {
+        if (finished) return;
+        finished = true;
+        Api.Chapter c = current();
+        if (c == null) return;
+        Store.chapterFinished(media.id, c.chapter);
+        try { int n = (int) Math.floor(Double.parseDouble(c.chapter)); if (n > 0) Store.progress(media, n); } catch (Exception ignored) {}
+        Store.addHistory(media, "Chapter " + c.chapter);
+        Ui.toast(this, Ui.chapterLabel(c.chapter) + " finished ✓");
+    }
+
+    void showProgress(int p) {
+        page = p;
+        int n = pages.size();
+        pageText.setText(Math.min(p + 1, n) + " / " + n);
+        seek.setProgress(Math.min(p, n - 1));
+        for (int i = p + 1; i <= p + 3 && i < n; i++) Images.prefetch(pages.get(i));
+    }
+
+    void jump(int p) {
+        if (strip && listView != null) listView.setSelection(p); else showPage(p);
+        showProgress(p);
+    }
+
+    // ---------- Layout ----------
+    void layout(int at) {
+        body.removeAllViews();
+        listView = null; pageScroll = null;
+        if (strip) buildStrip(); else buildPaged();
+        jump(at);
+    }
+
+    void buildStrip() {
+        listView = new ListView(this);
+        listView.setDivider(null);
+        listView.setSelector(android.R.color.transparent);
+        listView.setFocusable(true);
+        adapter = new StripAdapter();
+        listView.setAdapter(adapter);
+        listView.setOnItemClickListener((p, v, i, id) -> bars(!barsOn));
+        listView.setOnScrollListener(new AbsListView.OnScrollListener() {
+            public void onScrollStateChanged(AbsListView v, int s) { if (s == SCROLL_STATE_TOUCH_SCROLL && barsOn) bars(false); }
+            public void onScroll(AbsListView v, int first, int visible, int total) {
+                if (pages.isEmpty()) return;
+                int mid = v.pointToPosition(v.getWidth() / 2, v.getHeight() / 2);
+                if (mid >= 0 && mid < pages.size()) showProgress(mid);
+                // The end box is the last row: finished once it is mostly on screen.
+                if (first + visible >= total && total > 0) {
+                    View last = v.getChildAt(visible - 1);
+                    if (last != null && last.getTag() instanceof String && last.getTop() < v.getHeight() - last.getHeight() / 2) { showProgress(pages.size() - 1); done(); }
+                }
+            }
+        });
+        body.addView(listView, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        listView.requestFocus();
+    }
+
+    class StripAdapter extends BaseAdapter {
+        public int getCount() { return pages.size() + 1; }
+        public Object getItem(int i) { return i; }
+        public long getItemId(int i) { return i; }
+        public int getViewTypeCount() { return 2; }
+        public int getItemViewType(int i) { return i < pages.size() ? 0 : 1; }
+        @Override public boolean isEnabled(int i) { return i < pages.size(); }
+
+        public View getView(int i, View v, ViewGroup parent) {
+            if (i >= pages.size()) return endView();
+            LinearLayout box = v instanceof LinearLayout ? (LinearLayout) v : Ui.col(ReaderActivity.this);
+            box.setLayoutParams(new AbsListView.LayoutParams(Ui.MATCH, Ui.WRAP));
+            box.setGravity(Gravity.CENTER_HORIZONTAL);
+            fillPage(box, i);
+            return box;
+        }
+    }
+
+    /** Puts page i (as slices) into box; a placeholder of the right size until it's decoded. */
+    void fillPage(LinearLayout box, int i) {
+        box.removeAllViews();
+        box.setTag(i);
+        Integer known = heights.get(i);
+        ProgressBar pb = new ProgressBar(ReaderActivity.this);
+        FrameLayout ph = new FrameLayout(this);
+        ph.addView(pb, new FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER));
+        box.addView(ph, new LinearLayout.LayoutParams(width, known != null ? known : Math.round(width * 1.45f)));
+        String url = pages.get(i);
+        Images.page(url, width, parts -> {
+            if (!Integer.valueOf(i).equals(box.getTag())) return;
+            box.removeAllViews();
+            int total = 0;
+            for (Bitmap b : parts) {
+                ImageView iv = new ImageView(this);
+                iv.setImageBitmap(b);
+                iv.setScaleType(ImageView.ScaleType.FIT_XY);
+                int h = Math.round(b.getHeight() * (width / (float) b.getWidth()));
+                total += h;
+                box.addView(iv, new LinearLayout.LayoutParams(width, h));
+            }
+            heights.put(i, total);
+        }, e -> {
+            if (!Integer.valueOf(i).equals(box.getTag())) return;
+            box.removeAllViews();
+            TextView t = Ui.button(this, "Page " + (i + 1) + " didn't load · tap to retry", false, x -> fillPage(box, i));
+            box.addView(t, Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(40), 0, Ui.dp(40)));
+        });
+    }
+
+    View endView() {
+        LinearLayout end = Ui.col(this);
+        end.setTag("end");
+        end.setGravity(Gravity.CENTER);
+        end.setPadding(Ui.dp(20), Ui.dp(60), Ui.dp(20), Ui.dp(90));
+        end.setBackgroundColor(Ui.BG);
+        Api.Chapter c = current();
+        end.addView(Ui.text(this, (c != null ? Ui.chapterLabel(c.chapter) : "Chapter") + " finished ✓", 20, Ui.TEXT, true));
+        Api.Chapter nx = next(1);
+        if (nx != null) {
+            TextView b = Ui.button(this, "Next: " + Ui.chapterLabel(nx.chapter) + " ›", true, v -> open(nx.id));
+            end.addView(b, Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(16), 0, 0));
+        } else end.addView(Ui.text(this, "You're all caught up.", 14, Ui.MUTED, false), Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(12), 0, 0));
+        end.addView(Ui.button(this, "Back to the manga", false, v -> finish()), Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(10), 0, 0));
+        end.setLayoutParams(new AbsListView.LayoutParams(Ui.MATCH, Ui.WRAP));
+        return end;
+    }
+
+    // ---------- Page mode ----------
+    GestureDetector gestures;
+
+    void buildPaged() {
+        pageScroll = new ScrollView(this);
+        pageScroll.setFillViewport(true);
+        pageBox = Ui.col(this);
+        pageBox.setGravity(Gravity.CENTER);
+        pageScroll.addView(pageBox, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+        body.addView(pageScroll, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        gestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onSingleTapUp(MotionEvent e) {
+                float x = e.getX() / body.getWidth();
+                if (x < 0.3f) turn(Prefs.rtl() ? 1 : -1);
+                else if (x > 0.7f) turn(Prefs.rtl() ? -1 : 1);
+                else bars(!barsOn);
+                return true;
+            }
+            @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
+                if (a == null || Math.abs(vx) < Math.abs(vy) * 1.5f || Math.abs(b.getX() - a.getX()) < Ui.dp(60)) return false;
+                boolean left = b.getX() < a.getX();
+                turn(left != Prefs.rtl() ? 1 : -1);
+                return true;
+            }
+        });
+        pageScroll.setOnTouchListener((v, e) -> { gestures.onTouchEvent(e); return false; });
+    }
+
+    void showPage(int p) {
+        if (pageBox == null) return;
+        page = Math.max(0, p);
+        pageScroll.scrollTo(0, 0);
+        if (page >= pages.size()) {
+            pageBox.removeAllViews();
+            pageBox.addView(endView(), new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+            done();
+            return;
+        }
+        fillPage(pageBox, page);
+        showProgress(page);
+    }
+
+    void turn(int dir) {
+        if (strip) return;
+        int n = page + dir;
+        if (n < 0) { neighbour(-1); return; }
+        if (page >= pages.size() && dir > 0) { neighbour(1); return; }
+        showPage(n);
+    }
+
+    // ---------- Remote / keyboard ----------
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getAction() != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(e);
+        boolean inBars = topBar.hasFocus() || bottomBar.hasFocus();
+        switch (e.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+                if (inBars) break;
+                bars(!barsOn);
+                return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+            case KeyEvent.KEYCODE_PAGE_DOWN:
+                if (inBars) { bars(false); return true; }
+                if (strip && listView != null) { listView.smoothScrollBy(Math.round(listView.getHeight() * 0.8f), 250); return true; }
+                if (pageScroll != null && pageScroll.canScrollVertically(1)) { pageScroll.smoothScrollBy(0, Math.round(pageScroll.getHeight() * 0.8f)); return true; }
+                turn(1); return true;
+            case KeyEvent.KEYCODE_DPAD_UP:
+            case KeyEvent.KEYCODE_PAGE_UP:
+                if (inBars) break;
+                if (strip && listView != null) { listView.smoothScrollBy(-Math.round(listView.getHeight() * 0.8f), 250); return true; }
+                if (pageScroll != null && pageScroll.canScrollVertically(-1)) { pageScroll.smoothScrollBy(0, -Math.round(pageScroll.getHeight() * 0.8f)); return true; }
+                turn(-1); return true;
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+                if (inBars) break;
+                if (strip) { listView.smoothScrollBy(Math.round(listView.getHeight() * 0.8f), 250); return true; }
+                turn(Prefs.rtl() ? -1 : 1); return true;
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+                if (inBars) break;
+                if (strip) { listView.smoothScrollBy(-Math.round(listView.getHeight() * 0.8f), 250); return true; }
+                turn(Prefs.rtl() ? 1 : -1); return true;
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+            case KeyEvent.KEYCODE_MEDIA_NEXT:
+                neighbour(1); return true;
+            case KeyEvent.KEYCODE_MEDIA_REWIND:
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                neighbour(-1); return true;
+            case KeyEvent.KEYCODE_BACK:
+                if (barsOn && inBars) { bars(false); return true; }
+                break;
+            default:
+        }
+        return super.dispatchKeyEvent(e);
+    }
+}

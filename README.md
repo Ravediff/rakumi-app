@@ -5,11 +5,13 @@ The Android, Android TV and Google TV app for [Rakumi](https://rakumi.kalpaferna
 **[Download the latest APK](https://github.com/Ravediff/rakumi-app/releases/latest/download/Rakumi.apk)** · [Download page](https://kalpafernando.com/rakumi-app/) · [Patch notes](CHANGELOG.md)
 
 ## What it is
-A small, full-screen app around the Rakumi website. Everything you do on the site works the same in the app, and the app adds:
+A native Android app (plain Java, no libraries, about 75 KB) for Rakumi:
 
-- An icon on your phone and a banner on the Android TV home screen
-- TV layout with remote-control navigation, on by itself on TVs
-- Full-screen video, keep-screen-on, and the Back button working as expected
+- Home, search, library, favourites and anime/manga pages built with native Android views
+- A native manga reader (long strip or page by page, right-to-left too) that ticks a chapter only when you reach its end
+- An episode player with server choice and automatic switching (the video itself comes from embed servers, in a WebView)
+- Image caching in memory and on disk
+- Android TV / Google TV: home-screen banner and full remote-control navigation
 - Rakumi links opening in the app
 
 Android 7.0 or newer.
@@ -29,4 +31,4 @@ gradlew assembleRelease
 
 The APK lands in `app/build/outputs/apk/release/`. Release builds are signed with your local debug key, which is fine for installing yourself. To publish on the Play Store, set up your own signing key in `app/build.gradle`.
 
-The website address is in `app/build.gradle` (`SITE`).
+The website and data proxy addresses are in `app/build.gradle` (`SITE`, `PROXY`).
