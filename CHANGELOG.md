@@ -1,5 +1,10 @@
 # Patch notes
 
+## v1.3 — 8 December 2026
+
+- **Rakumi has its own address: [rakumi.net](https://rakumi.net).** The app now uses it, and rakumi.net links open in the app.
+- The old address still works and forwards to rakumi.net, bringing your saved library and history on the website with it.
+
 ## v1.2.1 — 8 December 2026
 
 - A dark strip now sits behind the status bar, so the clock and icons stay readable when you scroll.

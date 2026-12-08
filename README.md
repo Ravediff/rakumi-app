@@ -1,6 +1,6 @@
 # Rakumi for Android
 
-The Android, Android TV and Google TV app for [Rakumi](https://rakumi.kalpafernando342.workers.dev): watch anime, read manga, and track it all.
+The Android, Android TV and Google TV app for [Rakumi](https://rakumi.net): watch anime, read manga, and track it all.
 
 **[Download the latest APK](https://github.com/Ravediff/rakumi-app/releases/latest/download/Rakumi.apk)** · [Download page](https://kalpafernando.com/rakumi-app/) · [Patch notes](CHANGELOG.md)
 
