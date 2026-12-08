@@ -45,7 +45,8 @@ public class ReaderActivity extends Activity {
 
     FrameLayout root, body;
     LinearLayout topBar, bottomBar;
-    TextView titleView, pageText, prevBtn, nextBtn, modeBtn;
+    TextView titleView, pageText, modeBtn;
+    ImageView prevBtn, nextBtn;
     SeekBar seek;
     ListView listView;
     ScrollView pageScroll;
@@ -62,8 +63,7 @@ public class ReaderActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         sid = getIntent().getStringExtra("sid");
         cid = getIntent().getStringExtra("cid");
-        width = getResources().getDisplayMetrics().widthPixels;
-        if (Ui.isTv()) width = Math.min(width, Ui.dp(900));
+        width = readWidth();
         strip = !"page".equals(Prefs.readMode());
 
         root = new FrameLayout(this);
@@ -78,43 +78,69 @@ public class ReaderActivity extends Activity {
         else Net.bg(() -> Api.chapters(sid), c -> { chapters = c; open(cid); }, e -> message("Couldn't load chapters. Check your connection."));
     }
 
+    /** Long strip: the full width on phones in portrait; a centred column in landscape so pages stay readable. */
+    int readWidth() {
+        int w = Ui.screenW(this);
+        if (Ui.isTv()) return Math.min(w, Ui.dp(900));
+        if (Ui.landscape(this)) return Math.min(w, Math.max(Ui.dp(520), Math.round(Ui.screenH(this) * 1.3f)));
+        return w;
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        int at = page;
+        width = readWidth();
+        heights.clear();
+        if (!pages.isEmpty()) layout(Math.min(at, pages.size()));
+    }
+
     // ---------- Bars ----------
     void buildBars() {
         topBar = Ui.row(this);
-        topBar.setBackgroundColor(0xEE07080D);
-        topBar.setPadding(Ui.dp(8), Ui.dp(8), Ui.dp(8), Ui.dp(8));
-        TextView back = Ui.button(this, "←", false, v -> finish());
-        topBar.addView(back);
-        titleView = Ui.text(this, media.title, 14, Ui.TEXT, true);
+        topBar.setBackground(Ui.fade(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, 0xF507080D, 0xE607080D));
+        topBar.setPadding(Ui.dp(8), Ui.dp(8), Ui.dp(10), Ui.dp(10));
+        Ui.pad(topBar, true, true, true, false);
+        topBar.addView(Ui.iconButton(this, R.drawable.ic_back, Ui.TEXT, 0x00000000, v -> finish()), Ui.lp(Ui.dp(44), Ui.dp(44)));
+        LinearLayout tc = Ui.col(this);
+        TextView name = Ui.text(this, media.title, 12, Ui.MUTED, false);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titleView = Ui.text(this, "", 15, Ui.TEXT, true);
         titleView.setSingleLine(true);
         titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        topBar.addView(titleView, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
-        ((LinearLayout.LayoutParams) titleView.getLayoutParams()).setMargins(Ui.dp(10), 0, Ui.dp(6), 0);
-        prevBtn = Ui.button(this, "‹ Prev", false, v -> neighbour(-1));
-        nextBtn = Ui.button(this, "Next ›", false, v -> neighbour(1));
-        modeBtn = Ui.button(this, "", false, v -> { strip = !strip; Prefs.readMode(strip ? "strip" : "page"); layout(0); paintMode(); });
-        topBar.addView(prevBtn);
-        topBar.addView(nextBtn, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(6), 0, 0, 0));
-        topBar.addView(modeBtn, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(6), 0, 0, 0));
+        tc.addView(titleView);
+        tc.addView(name, Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(3), 0, 0));
+        topBar.addView(tc, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        ((LinearLayout.LayoutParams) tc.getLayoutParams()).setMargins(Ui.dp(6), 0, Ui.dp(6), 0);
+        modeBtn = Ui.chip(this, "", false, v -> { strip = !strip; Prefs.readMode(strip ? "strip" : "page"); layout(0); paintMode(); });
+        topBar.addView(modeBtn);
         paintMode();
         root.addView(topBar, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.TOP));
 
         bottomBar = Ui.row(this);
-        bottomBar.setBackgroundColor(0xEE07080D);
-        bottomBar.setPadding(Ui.dp(14), Ui.dp(6), Ui.dp(14), Ui.dp(10));
+        bottomBar.setBackground(Ui.fade(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, 0xF507080D, 0xE607080D));
+        bottomBar.setPadding(Ui.dp(8), Ui.dp(8), Ui.dp(8), Ui.dp(10));
+        Ui.pad(bottomBar, true, false, true, true);
+        prevBtn = Ui.iconButton(this, R.drawable.ic_prev, Ui.TEXT, Ui.SURFACE2, v -> neighbour(-1));
+        nextBtn = Ui.iconButton(this, R.drawable.ic_next, Ui.TEXT, Ui.SURFACE2, v -> neighbour(1));
+        bottomBar.addView(prevBtn, Ui.lp(Ui.dp(44), Ui.dp(44)));
         seek = new SeekBar(this);
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar s, int p, boolean user) { if (user) jump(p); }
             public void onStartTrackingTouch(SeekBar s) { Net.MAIN.removeCallbacks(hideBars); }
             public void onStopTrackingTouch(SeekBar s) {}
         });
+        seek.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.ACCENT));
+        seek.setThumbTintList(android.content.res.ColorStateList.valueOf(Ui.ACCENT));
         bottomBar.addView(seek, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
         pageText = Ui.text(this, "", 13, Ui.MUTED, true);
-        bottomBar.addView(pageText, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(8), 0, 0, 0));
+        bottomBar.addView(pageText, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(4), 0, Ui.dp(10), 0));
+        bottomBar.addView(nextBtn, Ui.lp(Ui.dp(44), Ui.dp(44)));
         root.addView(bottomBar, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM));
     }
 
-    void paintMode() { modeBtn.setText(strip ? "▤ Strip" : "▯ Page"); }
+    void paintMode() { modeBtn.setText(strip ? "Long strip" : "Page mode"); }
 
     /** Shows or hides both bars (and the system bars with them). */
     void bars(boolean on) {
@@ -122,9 +148,7 @@ public class ReaderActivity extends Activity {
         barsOn = on;
         topBar.animate().translationY(on ? 0 : -topBar.getHeight() - 10).setDuration(200).start();
         bottomBar.animate().translationY(on ? 0 : bottomBar.getHeight() + 10).setDuration(200).start();
-        //noinspection deprecation
-        getWindow().getDecorView().setSystemUiVisibility(on ? View.SYSTEM_UI_FLAG_VISIBLE
-                : View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        Ui.immersive(this, !on);
         if (on && Ui.isTv()) nextBtn.requestFocus();
         if (!on && (topBar.hasFocus() || bottomBar.hasFocus())) (strip && listView != null ? listView : root).requestFocus();
     }
@@ -149,7 +173,7 @@ public class ReaderActivity extends Activity {
         finished = false;
         heights.clear();
         Api.Chapter c = current();
-        titleView.setText(media.title + (c != null ? " · " + Ui.chapterLabel(c.chapter) : ""));
+        titleView.setText(c != null ? Ui.chapterLabel(c.chapter) : media.title);
         prevBtn.setEnabled(next(-1) != null); prevBtn.setAlpha(prevBtn.isEnabled() ? 1 : .4f);
         nextBtn.setEnabled(next(1) != null); nextBtn.setAlpha(nextBtn.isEnabled() ? 1 : .4f);
         body.removeAllViews();
@@ -258,16 +282,22 @@ public class ReaderActivity extends Activity {
         Images.page(url, width, parts -> {
             if (!Integer.valueOf(i).equals(box.getTag())) return;
             box.removeAllViews();
-            int total = 0;
+            int full = 0;
+            for (Bitmap b : parts) full += Math.round(b.getHeight() * (width / (float) b.getWidth()));
+            // Page mode on a wide screen: shrink the page so all of it fits on screen.
+            float k = 1f;
+            int fit = body.getHeight();
+            if (!strip && Ui.wide(this) && fit > 0 && full > fit) k = fit / (float) full;
+            int w = Math.round(width * k), total = 0;
             for (Bitmap b : parts) {
                 ImageView iv = new ImageView(this);
                 iv.setImageBitmap(b);
                 iv.setScaleType(ImageView.ScaleType.FIT_XY);
-                int h = Math.round(b.getHeight() * (width / (float) b.getWidth()));
+                int h = Math.round(b.getHeight() * (w / (float) b.getWidth()));
                 total += h;
-                box.addView(iv, new LinearLayout.LayoutParams(width, h));
+                box.addView(iv, new LinearLayout.LayoutParams(w, h));
             }
-            heights.put(i, total);
+            if (strip) heights.put(i, total);
         }, e -> {
             if (!Integer.valueOf(i).equals(box.getTag())) return;
             box.removeAllViews();
@@ -283,7 +313,13 @@ public class ReaderActivity extends Activity {
         end.setPadding(Ui.dp(20), Ui.dp(60), Ui.dp(20), Ui.dp(90));
         end.setBackgroundColor(Ui.BG);
         Api.Chapter c = current();
-        end.addView(Ui.text(this, (c != null ? Ui.chapterLabel(c.chapter) : "Chapter") + " finished ✓", 20, Ui.TEXT, true));
+        ImageView ok = Ui.icon(this, R.drawable.ic_check, android.graphics.Color.WHITE);
+        ok.setBackground(Ui.accentButton(99));
+        ok.setPadding(Ui.dp(12), Ui.dp(12), Ui.dp(12), Ui.dp(12));
+        end.addView(ok, Ui.lp(Ui.dp(56), Ui.dp(56), 0, 0, 0, Ui.dp(14)));
+        TextView done = Ui.heading(this, (c != null ? Ui.chapterLabel(c.chapter) : "Chapter") + " finished", 22);
+        done.setGravity(Gravity.CENTER);
+        end.addView(done, Ui.lp(Ui.MATCH, Ui.WRAP));
         Api.Chapter nx = next(1);
         if (nx != null) {
             TextView b = Ui.button(this, "Next: " + Ui.chapterLabel(nx.chapter) + " ›", true, v -> open(nx.id));

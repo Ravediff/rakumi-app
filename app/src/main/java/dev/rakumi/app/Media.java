@@ -56,6 +56,9 @@ public final class Media {
 
     static String str(JSONObject o, String k) { return o.isNull(k) ? "" : o.optString(k, ""); }
 
+    /** The series has ended (not still airing or publishing), so it can be completed. */
+    public boolean ended() { return "FINISHED".equals(status) || "CANCELLED".equals(status); }
+
     public String kind() { return manga ? "manga" : "anime"; }
 
     /** Episodes you can watch now: aired ones for airing shows. */
@@ -79,7 +82,7 @@ public final class Media {
         JSONObject o = new JSONObject();
         try {
             o.put("id", id).put("kind", kind()).put("title", title).put("cover", cover).put("banner", banner)
-             .put("format", format).put("year", year).put("total", manga ? chapters : episodes);
+             .put("format", format).put("year", year).put("total", manga ? chapters : episodes).put("mstatus", status).put("score", score);
         } catch (Exception ignored) {}
         return o;
     }
@@ -93,6 +96,8 @@ public final class Media {
         m.banner = o.optString("banner");
         m.format = o.optString("format");
         m.year = o.optInt("year");
+        m.status = o.optString("mstatus", "");
+        m.score = o.optInt("score");
         if (m.manga) m.chapters = o.optInt("total"); else m.episodes = o.optInt("total");
         return m;
     }

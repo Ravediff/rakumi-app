@@ -33,6 +33,14 @@
   #notes h3 { margin-top: 18px; } #notes ul { color: var(--dim); padding-left: 20px; }
   footer { color: var(--dim); font-size: 0.84rem; margin-top: 50px; border-top: 1px solid var(--line); padding-top: 18px; }
   a { color: var(--accent); }
+  .shots { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 6px 2px 18px; margin: 34px -22px 0; padding-left: 22px; padding-right: 22px; scrollbar-width: thin; }
+  .shots figure { margin: 0; flex: 0 0 auto; scroll-snap-align: start; text-align: center; }
+  .shots img { width: 220px; height: auto; aspect-ratio: 540 / 1200; border-radius: 26px; border: 1px solid var(--line); background: var(--card);
+    box-shadow: 0 18px 40px -18px rgba(255, 77, 109, .35); display: block; }
+  .shots figcaption, .wide figcaption { color: var(--dim); font-size: .85rem; margin-top: 10px; }
+  .wide { margin: 26px 0 0; }
+  .wide img { width: 100%; height: auto; aspect-ratio: 1200 / 540; border-radius: 22px; border: 1px solid var(--line); background: var(--card); display: block; }
+  .btn.main { background: linear-gradient(90deg, #ff4d6d, #ff7a59); }
 </style>
 </head>
 <body>
@@ -50,13 +58,24 @@
     <a class="btn ghost" href="https://rakumi.kalpafernando342.workers.dev">Open the website</a>
     <a class="btn ghost" id="rel" href="#">All releases</a>
   </div>
-  <p class="meta" id="ver">Android 7.0 or newer · about 75 KB</p>
+  <p class="meta" id="ver">Android 7.0 or newer · under 150 KB</p>
+
+  <div class="shots" aria-label="Screenshots">
+    <figure><img src="shots/home.jpg" alt="Home screen with the trending anime banner and continue watching" loading="lazy" width="540" height="1200"><figcaption>Home</figcaption></figure>
+    <figure><img src="shots/details.jpg" alt="An anime page with episodes, play button and list status" loading="lazy" width="540" height="1200"><figcaption>Anime page</figcaption></figure>
+    <figure><img src="shots/search.jpg" alt="Search results for manga" loading="lazy" width="540" height="1200"><figcaption>Search</figcaption></figure>
+    <figure><img src="shots/library.jpg" alt="Library with watching, planning and completed lists" loading="lazy" width="540" height="1200"><figcaption>Library</figcaption></figure>
+    <figure><img src="shots/settings.jpg" alt="Settings for audio, servers and the manga reader" loading="lazy" width="540" height="1200"><figcaption>Settings</figcaption></figure>
+  </div>
+  <figure class="wide"><img src="shots/landscape-home.jpg" alt="Rakumi in landscape with the side menu" loading="lazy" width="1200" height="540"><figcaption>Landscape and tablets get a side menu and two-pane pages.</figcaption></figure>
 
   <div class="grid">
-    <div class="card"><h3>📺 Made for TV too</h3><p>Shows up on the Android TV and Google TV home screen. Move with the remote, big text, Back works.</p></div>
-    <div class="card"><h3>▶ Watch</h3><p>Japanese or English audio, several servers, and automatic switching if one fails.</p></div>
-    <div class="card"><h3>📖 Read</h3><p>A built-in manga reader with your progress saved.</p></div>
-    <div class="card"><h3>✓ Track</h3><p>Lists, stats, a yearly recap and a share card.</p></div>
+    <div class="card"><h3>⚡ Native and tiny</h3><p>Built with Android's own screens, not a website in a frame. Fast to open, smooth to scroll, under 150 KB.</p></div>
+    <div class="card"><h3>▶ Watch</h3><p>Japanese or English audio, several servers, and automatic switching if one fails. Turn sideways for full screen.</p></div>
+    <div class="card"><h3>📖 Read</h3><p>Long-strip or page-by-page reader. Tap to show the controls. A chapter gets its ✓ only when you reach the end.</p></div>
+    <div class="card"><h3>♥ Track</h3><p>Watching, planning, completed and favourites. Series still coming out stay in Watching / Reading.</p></div>
+    <div class="card"><h3>🔄 Updates itself</h3><p>The app tells you when a new version is out and installs it for you (Android asks you to confirm).</p></div>
+    <div class="card"><h3>📺 Phones, tablets, TVs</h3><p>Portrait, landscape and Android TV, with full remote-control support. Works on full-screen phones with no status bar.</p></div>
   </div>
 
   <h2>Install</h2>

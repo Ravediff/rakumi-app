@@ -30,4 +30,8 @@ public final class Prefs {
 
     public static String server() { return p.getString("server", Servers.ORDER[0]); }
     public static void server(String v) { p.edit().putString("server", v).apply(); }
+
+    /** When the app last asked GitHub for a newer version (ms). */
+    public static long updateCheckedAt() { return p.getLong("updateCheckedAt", 0); }
+    public static void updateCheckedAt(long v) { p.edit().putLong("updateCheckedAt", v).apply(); }
 }

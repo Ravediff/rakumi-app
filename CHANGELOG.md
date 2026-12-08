@@ -1,5 +1,23 @@
 # Patch notes
 
+## v1.2 — 8 December 2026
+
+A fresh look, landscape everywhere, and the app now updates itself.
+
+### The app
+- **New design:** a big banner for the top trending title, rounded covers with scores, icon tabs, and cleaner anime and manga pages.
+- **Landscape on phones:** every screen works sideways. A side menu replaces the bottom bar, anime and manga pages split into two panes, the reader keeps pages at a readable width, and videos go full screen.
+- **Full-screen phones fixed** (RedMagic and other phones with no status bar or a hidden camera): nothing sits under the camera, the status bar or the gesture bar anymore.
+- **Updates itself:** when a new version is out, the app shows what's new and installs it for you. Android asks you to confirm, and the first time it asks you to allow Rakumi to install updates. You can also check in Settings → App.
+- **Series still coming out are no longer marked Completed** when you catch up with the latest episode or chapter. They stay in Watching / Reading until the series ends.
+- Reader: new bars with chapter buttons at the bottom, and a clearer "Chapter finished" screen.
+- Player: bigger Previous / Next buttons, and the video sits below the status bar in portrait.
+- Home rows load once per session and have a Retry button if they fail.
+- Settings are grouped into Watching, Reading, Display and App.
+
+### On the website
+- Series still coming out are no longer moved to Completed when you catch up. Only finished series are.
+
 ## v1.1 — 8 December 2026
 
 Rakumi for Android is now a real native app instead of the website in a frame. It's faster, smoother and only about 75 KB.

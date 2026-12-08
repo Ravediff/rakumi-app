@@ -3,9 +3,14 @@ package dev.rakumi.app;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -16,6 +21,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -24,58 +30,100 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Calendar;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-/** Home, Search, Library and Settings, switched with the bar at the bottom (or the top on TVs). */
+/** Home, Search, Library and Settings. A bar at the bottom in portrait, a rail on the side in landscape and on TVs. */
 public class MainActivity extends Activity {
 
     FrameLayout content;
     LinearLayout nav;
-    int tab = -1;
+    int tab = 0, shown = -1;
     final View[] pages = new View[4];
     static final String[] TABS = {"Home", "Search", "Library", "Settings"};
-    static final String[] ICONS = {"⌂", "⌕", "☰", "⚙"};
+    static final int[] ICONS = {R.drawable.ic_home, R.drawable.ic_search, R.drawable.ic_library, R.drawable.ic_settings};
+    /** Home rows already loaded this session: rotating or coming back doesn't download them again. */
+    static final Map<String, List<Media>> SHELVES = new HashMap<>();
 
-    // Library / search state
     String libKind = "anime", libFilter = "current";
     boolean searchManga = false;
-    String lastQuery = "";
+    String searchText = "", lastQuery = "";
+    List<Media> searchResults = new ArrayList<>();
     final Runnable searchRun = this::runSearch;
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         Ui.init(this);
-        LinearLayout root = Ui.col(this);
-        root.setBackgroundColor(Ui.BG);
+        build();
+        openLink(getIntent());
+        Net.MAIN.postDelayed(() -> { if (!isFinishing()) Updates.check(this, false); }, 2500);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        if (q != null) searchText = q.getText().toString();
+        Arrays.fill(pages, null);
+        build();
+    }
+
+    void build() {
+        boolean wide = Ui.wide(this);
         content = new FrameLayout(this);
-        nav = Ui.row(this);
-        nav.setBackgroundColor(Ui.SURFACE);
-        nav.setPadding(0, Ui.dp(4), 0, Ui.dp(4));
+        nav = wide ? Ui.col(this) : Ui.row(this);
+        nav.setBackgroundColor(wide ? Ui.SURFACE : 0xF70E1017);
+        if (wide) {
+            nav.setGravity(Gravity.CENTER_HORIZONTAL);
+            nav.setPadding(Ui.dp(6), Ui.dp(14), Ui.dp(6), Ui.dp(14));
+            ImageView logo = new ImageView(this);
+            logo.setImageResource(R.mipmap.ic_launcher);
+            logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            logo.setBackground(Ui.round(Ui.BG, 99));
+            logo.setClipToOutline(true);
+            nav.addView(logo, Ui.lp(Ui.dp(40), Ui.dp(40), 0, 0, 0, Ui.dp(18)));
+        } else nav.setPadding(Ui.dp(6), Ui.dp(8), Ui.dp(6), Ui.dp(8));
         for (int i = 0; i < TABS.length; i++) {
             final int k = i;
             LinearLayout b = Ui.col(this);
             b.setGravity(Gravity.CENTER);
-            b.setPadding(0, Ui.dp(6), 0, Ui.dp(6));
-            b.setBackground(Ui.focusable(Ui.SURFACE, 12));
+            b.setPadding(0, Ui.dp(4), 0, Ui.dp(4));
+            b.setBackground(Ui.focusable(Color.TRANSPARENT, 16));
             b.setFocusable(true);
             b.setClickable(true);
-            b.addView(Ui.text(this, ICONS[i], 20, Ui.MUTED, true));
-            b.addView(Ui.text(this, TABS[i], 11, Ui.MUTED, true));
+            b.setTag("tab");
+            FrameLayout pill = new FrameLayout(this);
+            ImageView ic = Ui.icon(this, ICONS[i], Ui.MUTED);
+            pill.addView(ic, new FrameLayout.LayoutParams(Ui.dp(22), Ui.dp(22), Gravity.CENTER));
+            b.addView(pill, Ui.lp(Ui.dp(56), Ui.dp(30)));
+            TextView label = Ui.text(this, TABS[i], 11, Ui.FAINT, true);
+            b.addView(label, Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(4), 0, 0));
             b.setOnClickListener(v -> show(k));
-            nav.addView(b, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+            if (wide) nav.addView(b, Ui.lp(Ui.dp(72), Ui.WRAP, 0, Ui.dp(4), 0, Ui.dp(4)));
+            else nav.addView(b, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
         }
-        if (Ui.isTv()) {           // TVs: the tabs sit on top, where the remote starts
-            root.addView(nav, Ui.lp(Ui.MATCH, Ui.WRAP));
-            root.addView(content, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
+        LinearLayout root;
+        if (wide) {
+            root = Ui.row(this);
+            root.setGravity(Gravity.TOP);
+            root.addView(nav, new LinearLayout.LayoutParams(Ui.WRAP, Ui.MATCH));
+            root.addView(content, new LinearLayout.LayoutParams(0, Ui.MATCH, 1));
+            Ui.pad(nav, true, true, false, true);
+            Ui.pad(content, false, false, true, true);
         } else {
+            root = Ui.col(this);
             root.addView(content, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
             root.addView(nav, Ui.lp(Ui.MATCH, Ui.WRAP));
+            Ui.pad(nav, true, false, true, true);
+            Ui.pad(content, true, false, true, false);
         }
+        root.setBackgroundColor(Ui.BG);
         setContentView(root);
-        show(0);
-        openLink(getIntent());
+        shown = -1;
+        show(tab);
     }
 
     @Override
@@ -96,19 +144,24 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        // Progress may have changed in the reader or player: rebuild the screens that show it.
-        if (tab == 0 && pages[0] != null) refreshContinue();
-        if (tab == 2) { pages[2] = null; int t = tab; tab = -1; show(t); }
+        // Progress may have changed in the reader or player: rebuild what shows it.
+        if (shown == 0 && pages[0] != null) refreshContinue();
+        if (shown == 2) { pages[2] = null; shown = -1; show(2); }
     }
 
     void show(int k) {
-        if (k == tab) return;
-        tab = k;
+        if (k == shown) return;
+        tab = shown = k;
+        int n = 0;
         for (int i = 0; i < nav.getChildCount(); i++) {
-            LinearLayout b = (LinearLayout) nav.getChildAt(i);
-            int c = i == k ? Ui.ACCENT : Ui.MUTED;
-            ((TextView) b.getChildAt(0)).setTextColor(c);
-            ((TextView) b.getChildAt(1)).setTextColor(c);
+            View c = nav.getChildAt(i);
+            if (!"tab".equals(c.getTag())) continue;
+            LinearLayout b = (LinearLayout) c;
+            boolean on = n++ == k;
+            FrameLayout pill = (FrameLayout) b.getChildAt(0);
+            pill.setBackground(on ? Ui.round(0x33FF4D6D, 99) : null);
+            ((ImageView) pill.getChildAt(0)).setImageTintList(ColorStateList.valueOf(on ? Ui.ACCENT : Ui.MUTED));
+            ((TextView) b.getChildAt(1)).setTextColor(on ? Ui.TEXT : Ui.FAINT);
         }
         if (pages[k] == null) pages[k] = k == 0 ? home() : k == 1 ? search() : k == 2 ? library() : settings();
         content.removeAllViews();
@@ -117,19 +170,27 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (tab != 0) show(0); else super.onBackPressed();
+        if (shown != 0) show(0); else super.onBackPressed();
+    }
+
+    /** A page with the status-bar height added on top. */
+    LinearLayout page(int sidePad) {
+        LinearLayout col = Ui.col(this);
+        col.setPadding(Ui.dp(sidePad), Ui.dp(14), Ui.dp(sidePad), 0);
+        Ui.pad(col, false, true, false, false);
+        return col;
     }
 
     // ---------- Home ----------
     LinearLayout homeList, continueBox;
+    FrameLayout hero;
 
     View home() {
         ScrollView sc = new ScrollView(this);
+        sc.setVerticalScrollBarEnabled(false);
         homeList = Ui.col(this);
-        homeList.setPadding(0, Ui.dp(8), 0, Ui.dp(24));
-        TextView logo = Ui.text(this, "RAKUMI", 26, Ui.TEXT, true);
-        logo.setLetterSpacing(0.08f);
-        homeList.addView(logo, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(16), Ui.dp(12), 0, 0));
+        homeList.setPadding(0, 0, 0, Ui.dp(28));
+        buildHero();
         continueBox = Ui.col(this);
         homeList.addView(continueBox);
         refreshContinue();
@@ -137,32 +198,107 @@ public class MainActivity extends Activity {
             Calendar c = Calendar.getInstance();
             int mo = c.get(Calendar.MONTH);
             String season = mo < 3 ? "WINTER" : mo < 6 ? "SPRING" : mo < 9 ? "SUMMER" : "FALL";
-            shelf("Trending anime", Api.vars("ANIME", "TRENDING_DESC"));
-            shelf("Popular this season", Api.vars("ANIME", "POPULARITY_DESC").put("season", season).put("year", c.get(Calendar.YEAR)));
-            shelf("Trending manga", Api.vars("MANGA", "TRENDING_DESC"));
-            shelf("New chapters coming", Api.vars("MANGA", "POPULARITY_DESC").put("status", "RELEASING"));
-            shelf("Top rated anime", Api.vars("ANIME", "SCORE_DESC"));
-            shelf("All-time popular manga", Api.vars("MANGA", "POPULARITY_DESC"));
+            shelf("Trending anime", Api.vars("ANIME", "TRENDING_DESC"), true);
+            shelf("Popular this season", Api.vars("ANIME", "POPULARITY_DESC").put("season", season).put("year", c.get(Calendar.YEAR)), false);
+            shelf("Trending manga", Api.vars("MANGA", "TRENDING_DESC"), false);
+            shelf("New chapters coming", Api.vars("MANGA", "POPULARITY_DESC").put("status", "RELEASING"), false);
+            shelf("Top rated anime", Api.vars("ANIME", "SCORE_DESC"), false);
+            shelf("All-time popular manga", Api.vars("MANGA", "POPULARITY_DESC"), false);
         } catch (Exception ignored) {}
         sc.addView(homeList);
         return sc;
     }
 
-    /** A row that fills itself once AniList answers. */
-    void shelf(String title, JSONObject vars) {
+    /** The big banner at the top: the #1 trending anime. */
+    void buildHero() {
+        boolean wide = Ui.wide(this);
+        hero = new FrameLayout(this);
+        int h = wide ? Math.round(Ui.screenH(this) * 0.66f) : Math.round(Ui.screenW(this) * 1.0f);
+        homeList.addView(hero, Ui.lp(Ui.MATCH, h));
+        ImageView img = new ImageView(this);
+        img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        img.setBackgroundColor(Ui.SURFACE);
+        hero.addView(img, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        View shade = new View(this);
+        shade.setBackground(Ui.fade(GradientDrawable.Orientation.TOP_BOTTOM, 0x99000000, 0x00000000, 0x6607080D, Ui.BG));
+        hero.addView(shade, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        View edge = new View(this);
+        edge.setBackgroundColor(Ui.BG);
+        hero.addView(edge, new FrameLayout.LayoutParams(Ui.MATCH, Ui.dp(3), Gravity.BOTTOM));
+        if (wide) {
+            View side = new View(this);
+            side.setBackground(Ui.fade(GradientDrawable.Orientation.LEFT_RIGHT, 0xF207080D, 0x9907080D, 0x0007080D));
+            hero.addView(side, new FrameLayout.LayoutParams(Math.round(Ui.screenW(this) * 0.62f), Ui.MATCH));
+        }
+        LinearLayout top = Ui.row(this);
+        top.setPadding(Ui.dp(18), Ui.dp(12), Ui.dp(18), 0);
+        Ui.pad(top, false, true, false, false);
+        TextView logo = Ui.text(this, "RAKUMI", 22, Ui.TEXT, true);
+        logo.setLetterSpacing(0.18f);
+        top.addView(logo, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        top.addView(Ui.iconButton(this, R.drawable.ic_search, Ui.TEXT, 0x55000000, v -> show(1)), Ui.lp(Ui.dp(42), Ui.dp(42)));
+        hero.addView(top, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.TOP));
+        LinearLayout info = Ui.col(this);
+        info.setPadding(Ui.dp(20), 0, Ui.dp(20), Ui.dp(wide ? 22 : 8));
+        hero.addView(info, new FrameLayout.LayoutParams(wide ? Math.round(Ui.screenW(this) * 0.5f) : Ui.MATCH, Ui.WRAP, Gravity.BOTTOM | Gravity.START));
+        List<Media> cached = SHELVES.get("Trending anime");
+        if (cached != null) fillHero(cached);
+    }
+
+    void fillHero(List<Media> list) {
+        if (hero == null || list.isEmpty()) return;
+        Media m = list.get(0);
+        for (Media x : list) if (!x.banner.isEmpty()) { m = x; break; }
+        final Media pick = m;
+        ImageView img = (ImageView) hero.getChildAt(0);
+        boolean wide = Ui.wide(this);
+        // A tall phone banner looks best with the cover art; wide screens use the banner.
+        Images.load(img, wide && !pick.banner.isEmpty() ? pick.banner : pick.cover, Ui.screenW(this));
+        LinearLayout info = (LinearLayout) hero.getChildAt(hero.getChildCount() - 1);
+        info.removeAllViews();
+        TextView tag = Ui.text(this, "#1 TRENDING " + (pick.manga ? "MANGA" : "ANIME"), 11, Ui.ACCENT, true);
+        tag.setLetterSpacing(0.12f);
+        info.addView(tag);
+        TextView title = Ui.heading(this, pick.title, wide ? 26 : 28);
+        title.setMaxLines(2);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setShadowLayer(Ui.dp(8), 0, 0, 0x99000000);
+        info.addView(title, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(6), 0, 0));
+        String meta = pick.meta() + (pick.genres.isEmpty() ? "" : " · " + TextUtils.join(", ", pick.genres.subList(0, Math.min(3, pick.genres.size()))));
+        TextView mt = Ui.text(this, meta, 13, Ui.MUTED, false);
+        mt.setSingleLine(true);
+        mt.setEllipsize(TextUtils.TruncateAt.END);
+        info.addView(mt, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(6), 0, 0));
+        LinearLayout btns = Ui.row(this);
+        btns.addView(Ui.button(this, R.drawable.ic_play, pick.manga ? "Read now" : "Watch now", true, v -> Ui.openDetails(this, pick)));
+        btns.addView(Ui.button(this, R.drawable.ic_info, "Details", false, v -> Ui.openDetails(this, pick)), Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(10), 0, 0, 0));
+        info.addView(btns, Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(14), 0, 0));
+    }
+
+    /** A row that fills itself once AniList answers (or straight away when already loaded). */
+    void shelf(String title, JSONObject vars, boolean isHero) {
         FrameLayout slot = new FrameLayout(this);
+        homeList.addView(slot, Ui.lp(Ui.MATCH, Ui.WRAP));
+        fillShelf(slot, title, vars, isHero);
+    }
+
+    void fillShelf(FrameLayout slot, String title, JSONObject vars, boolean isHero) {
+        slot.removeAllViews();
+        List<Media> cached = SHELVES.get(title);
+        if (cached != null) { if (!cached.isEmpty()) slot.addView(Ui.shelf(this, title, cached, null)); return; }
         ProgressBar pb = new ProgressBar(this);
-        slot.addView(pb, new FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER));
-        homeList.addView(slot, Ui.lp(Ui.MATCH, Ui.dp(60)));
+        pb.setIndeterminateTintList(ColorStateList.valueOf(Ui.ACCENT));
+        slot.addView(pb, new FrameLayout.LayoutParams(Ui.dp(28), Ui.dp(28), Gravity.CENTER));
+        slot.setMinimumHeight(Ui.dp(80));
         Net.bg(() -> Api.list(vars), list -> {
+            SHELVES.put(title, list);
             slot.removeAllViews();
-            slot.setLayoutParams(Ui.lp(Ui.MATCH, Ui.WRAP));
+            slot.setMinimumHeight(0);
             if (!list.isEmpty()) slot.addView(Ui.shelf(this, title, list, null));
+            if (isHero) fillHero(list);
         }, e -> {
             slot.removeAllViews();
-            TextView t = Ui.text(this, title + ": couldn't load. Check your connection.", 13, Ui.FAINT, false);
-            slot.addView(t, new FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER_VERTICAL));
-            t.setPadding(Ui.dp(16), 0, 0, 0);
+            slot.addView(Ui.retry(this, title + " didn't load.", () -> fillShelf(slot, title, vars, isHero)));
         });
     }
 
@@ -184,30 +320,40 @@ public class MainActivity extends Activity {
     LinearLayout kindChips;
 
     View search() {
-        LinearLayout col = Ui.col(this);
-        col.setPadding(Ui.dp(12), Ui.dp(12), Ui.dp(12), 0);
+        LinearLayout col = page(16);
+        col.addView(Ui.heading(this, "Search", 28), Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(2), Ui.dp(6), 0, Ui.dp(14)));
+        LinearLayout field = Ui.row(this);
+        field.setBackground(Ui.round(Ui.SURFACE2, 99));
+        field.setPadding(Ui.dp(16), 0, Ui.dp(8), 0);
+        field.addView(Ui.icon(this, R.drawable.ic_search, Ui.MUTED), Ui.lp(Ui.dp(20), Ui.dp(20)));
         q = new EditText(this);
-        q.setHint("Search anime and manga");
+        q.setHint("Titles, in any language");
         q.setHintTextColor(Ui.FAINT);
         q.setTextColor(Ui.TEXT);
+        q.setTextSize(15);
         q.setSingleLine(true);
+        q.setBackground(null);
         q.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        q.setBackground(Ui.focusable(Ui.SURFACE2, 12));
-        q.setPadding(Ui.dp(14), Ui.dp(12), Ui.dp(14), Ui.dp(12));
-        col.addView(q, Ui.lp(Ui.MATCH, Ui.WRAP));
+        q.setPadding(Ui.dp(12), Ui.dp(14), Ui.dp(8), Ui.dp(14));
+        q.setText(searchText);
+        field.addView(q, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        col.addView(field, Ui.lp(Ui.MATCH, Ui.WRAP));
         kindChips = Ui.row(this);
-        col.addView(kindChips, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, Ui.dp(6)));
+        col.addView(kindChips, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(12), 0, Ui.dp(4)));
         paintKindChips();
-        searchNote = Ui.text(this, "Type a title.", 13, Ui.FAINT, false);
-        col.addView(searchNote, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(4), Ui.dp(4), 0, Ui.dp(4)));
+        searchNote = Ui.text(this, "Type at least two letters.", 13, Ui.FAINT, false);
+        col.addView(searchNote, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(4), Ui.dp(10), 0, Ui.dp(6)));
         ScrollView sc = new ScrollView(this);
-        results = grid();
-        sc.addView(results);
+        sc.setClipToPadding(false);
+        results = new GridLayout(this);
+        results.setPadding(0, 0, 0, Ui.dp(24));
+        sc.addView(results, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         col.addView(sc, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
+        if (!searchResults.isEmpty()) { searchNote.setText(searchResults.size() + " results"); fill(results, searchResults, null); }
         q.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {}
-            public void afterTextChanged(Editable s) { Net.MAIN.removeCallbacks(searchRun); Net.MAIN.postDelayed(searchRun, 450); }
+            public void afterTextChanged(Editable s) { searchText = s.toString(); Net.MAIN.removeCallbacks(searchRun); Net.MAIN.postDelayed(searchRun, 400); }
         });
         q.setOnEditorActionListener((v, id, ev) -> {
             Net.MAIN.removeCallbacks(searchRun); runSearch();
@@ -220,51 +366,53 @@ public class MainActivity extends Activity {
     void paintKindChips() {
         kindChips.removeAllViews();
         kindChips.addView(Ui.chip(this, "Anime", !searchManga, v -> { searchManga = false; paintKindChips(); lastQuery = ""; runSearch(); }));
-        View gap = new View(this); kindChips.addView(gap, Ui.lp(Ui.dp(8), 1));
+        kindChips.addView(Ui.gap(this, 8));
         kindChips.addView(Ui.chip(this, "Manga", searchManga, v -> { searchManga = true; paintKindChips(); lastQuery = ""; runSearch(); }));
     }
 
     void runSearch() {
+        if (q == null) return;
         String s = q.getText().toString().trim();
         String key = (searchManga ? "m:" : "a:") + s;
-        if (s.length() < 2 || key.equals(lastQuery)) { if (s.length() < 2) { results.removeAllViews(); searchNote.setText("Type a title."); } return; }
+        if (s.length() < 2) { results.removeAllViews(); searchResults.clear(); searchNote.setText("Type at least two letters."); lastQuery = ""; return; }
+        if (key.equals(lastQuery)) return;
         lastQuery = key;
         searchNote.setText("Searching…");
         try {
             JSONObject v = Api.vars(searchManga ? "MANGA" : "ANIME", "SEARCH_MATCH").put("search", s);
             Net.bg(() -> Api.list(v), list -> {
                 if (!key.equals(lastQuery)) return;
+                searchResults = list;
                 searchNote.setText(list.isEmpty() ? "Nothing found for “" + s + "”." : list.size() + " results");
                 fill(results, list, null);
-            }, e -> searchNote.setText("Couldn't search. Check your connection."));
+            }, e -> { lastQuery = ""; searchNote.setText("Couldn't search. Check your connection."); });
         } catch (Exception ignored) {}
     }
 
-    GridLayout grid() {
-        GridLayout g = new GridLayout(this);
-        int w = Ui.cardWidth(this);
-        int cols = Math.max(2, getResources().getDisplayMetrics().widthPixels / w);
-        g.setColumnCount(cols);
-        g.setPadding(0, 0, 0, Ui.dp(24));
-        return g;
-    }
-
+    /** Fills a grid with as many columns as fit the current width (more in landscape). */
     void fill(GridLayout g, List<Media> list, List<String> badges) {
+        int w = g.getWidth() - g.getPaddingLeft() - g.getPaddingRight();
+        if (w <= 0) { g.post(() -> { if (g.getWidth() > 0) fill(g, list, badges); }); return; }
         g.removeAllViews();
-        int cols = g.getColumnCount();
-        int w = (getResources().getDisplayMetrics().widthPixels - Ui.dp(24)) / cols;
-        for (int i = 0; i < list.size(); i++) g.addView(Ui.card(this, list.get(i), badges == null ? null : badges.get(i), w));
+        int target = Ui.dp(Ui.wide(this) ? 140 : 116);
+        int cols = Math.max(2, w / target);
+        g.setColumnCount(cols);
+        int cw = w / cols;
+        for (int i = 0; i < list.size(); i++) g.addView(Ui.card(this, list.get(i), badges == null ? null : badges.get(i), cw));
     }
 
     // ---------- Library ----------
     View library() {
-        LinearLayout col = Ui.col(this);
-        col.setPadding(Ui.dp(12), Ui.dp(12), Ui.dp(12), 0);
-        LinearLayout kinds = Ui.row(this);
-        kinds.addView(Ui.chip(this, "Anime", "anime".equals(libKind), v -> { libKind = "anime"; reloadLibrary(); }));
-        kinds.addView(new View(this), Ui.lp(Ui.dp(8), 1));
-        kinds.addView(Ui.chip(this, "Manga", "manga".equals(libKind), v -> { libKind = "manga"; reloadLibrary(); }));
-        col.addView(kinds);
+        LinearLayout col = page(16);
+        LinearLayout head = Ui.row(this);
+        head.addView(Ui.heading(this, "Library", 28), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        LinearLayout seg = Ui.row(this);
+        seg.setBackground(Ui.round(Ui.SURFACE2, 99));
+        seg.setPadding(Ui.dp(4), Ui.dp(4), Ui.dp(4), Ui.dp(4));
+        seg.addView(segment("Anime", "anime".equals(libKind), v -> { libKind = "anime"; reloadLibrary(); }));
+        seg.addView(segment("Manga", "manga".equals(libKind), v -> { libKind = "manga"; reloadLibrary(); }));
+        head.addView(seg);
+        col.addView(head, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(2), Ui.dp(6), 0, 0));
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
         LinearLayout filters = Ui.row(this);
@@ -272,12 +420,12 @@ public class MainActivity extends Activity {
         String[] keys = {"current", "planning", "completed", "paused", "dropped", "fav"};
         for (String k : keys) {
             int n = "fav".equals(k) ? Store.favs(libKind).size() : Store.tracked(libKind, k).size();
-            String label = ("fav".equals(k) ? "♥ Favourites" : Ui.statusLabel(k, manga)) + "  " + n;
+            String label = ("fav".equals(k) ? "Favourites" : Ui.statusLabel(k, manga)) + "  " + n;
             filters.addView(Ui.chip(this, label, k.equals(libFilter), v -> { libFilter = k; reloadLibrary(); }));
-            filters.addView(new View(this), Ui.lp(Ui.dp(6), 1));
+            filters.addView(Ui.gap(this, 8));
         }
         hs.addView(filters);
-        col.addView(hs, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, Ui.dp(8)));
+        col.addView(hs, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(16), 0, Ui.dp(10)));
         List<Media> list = new ArrayList<>(); List<String> badges = new ArrayList<>();
         if ("fav".equals(libFilter)) for (JSONObject o : Store.favs(libKind)) { list.add(Media.fromSlim(o)); badges.add(null); }
         else for (JSONObject o : Store.tracked(libKind, libFilter)) {
@@ -286,16 +434,30 @@ public class MainActivity extends Activity {
             badges.add(p > 0 ? (manga ? "CH " : "EP ") + p + (tot > 0 ? " / " + tot : "") : null);
         }
         if (list.isEmpty()) {
-            TextView t = Ui.text(this, "fav".equals(libFilter) ? "Tap ♥ on a title to keep it here." : "Nothing here yet. Titles you start show up by themselves.", 14, Ui.FAINT, false);
-            col.addView(t, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(4), Ui.dp(24), 0, 0));
+            LinearLayout empty = Ui.col(this);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(Ui.dp(24), Ui.dp(48), Ui.dp(24), Ui.dp(48));
+            ImageView ic = Ui.icon(this, "fav".equals(libFilter) ? R.drawable.ic_heart_outline : R.drawable.ic_library, Ui.LINE);
+            empty.addView(ic, Ui.lp(Ui.dp(56), Ui.dp(56)));
+            TextView t = Ui.text(this, "fav".equals(libFilter) ? "Tap the heart on a title to keep it here." : "Nothing here yet. Titles you start watching or reading show up by themselves.", 14, Ui.MUTED, false);
+            t.setGravity(Gravity.CENTER);
+            empty.addView(t, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(14), 0, 0));
+            col.addView(empty, Ui.lp(Ui.MATCH, Ui.WRAP));
             return col;
         }
         ScrollView sc = new ScrollView(this);
-        GridLayout g = grid();
-        fill(g, list, badges);
-        sc.addView(g);
+        GridLayout g = new GridLayout(this);
+        g.setPadding(0, 0, 0, Ui.dp(24));
+        sc.addView(g, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         col.addView(sc, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
+        fill(g, list, badges);
         return col;
+    }
+
+    TextView segment(String label, boolean on, View.OnClickListener l) {
+        TextView t = Ui.chip(this, label, on, l);
+        if (!on) t.setBackground(Ui.focusable(Color.TRANSPARENT, 99));
+        return t;
     }
 
     void reloadLibrary() { pages[2] = library(); content.removeAllViews(); content.addView(pages[2]); }
@@ -303,39 +465,66 @@ public class MainActivity extends Activity {
     // ---------- Settings ----------
     View settings() {
         ScrollView sc = new ScrollView(this);
-        LinearLayout col = Ui.col(this);
-        col.setPadding(Ui.dp(16), Ui.dp(16), Ui.dp(16), Ui.dp(32));
-        col.addView(Ui.text(this, "Settings", 24, Ui.TEXT, true));
-        option(col, "Audio", "Which language episodes start in.", new String[]{"Japanese (subtitles)", "English (dub)"},
+        LinearLayout outer = Ui.col(this);
+        outer.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout col = page(16);
+        col.setPadding(Ui.dp(16), Ui.dp(14), Ui.dp(16), Ui.dp(32));
+        col.addView(Ui.heading(this, "Settings", 28), Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(2), Ui.dp(6), 0, Ui.dp(8)));
+        LinearLayout play = section(col, "Watching");
+        option(play, "Audio", "Which language episodes start in.", new String[]{"Japanese (subtitles)", "English (dub)"},
                 "en".equals(Prefs.audio()) ? 1 : 0, i -> Prefs.audio(i == 1 ? "en" : "ja"));
-        option(col, "Titles", "How names are shown.", new String[]{"English", "Romaji"},
-                Prefs.englishTitles() ? 0 : 1, i -> Prefs.englishTitles(i == 0));
-        option(col, "Manga reader", "Long strip scrolls; page mode turns one page at a time.", new String[]{"Long strip", "One page"},
-                "page".equals(Prefs.readMode()) ? 1 : 0, i -> Prefs.readMode(i == 1 ? "page" : "strip"));
-        option(col, "Page direction", "For page mode. Most manga read right to left.", new String[]{"Left to right", "Right to left"},
-                Prefs.rtl() ? 1 : 0, i -> Prefs.rtl(i == 1));
-        option(col, "Switch servers automatically", "If a video server doesn't load, try the next one.", new String[]{"On", "Off"},
-                Prefs.autoFailover() ? 0 : 1, i -> Prefs.autoFailover(i == 0));
         String[] names = new String[Servers.ORDER.length];
         int cur = 0;
         for (int i = 0; i < names.length; i++) { names[i] = Servers.name(Servers.ORDER[i]); if (Servers.ORDER[i].equals(Prefs.server())) cur = i; }
-        option(col, "First video server", "Where episodes start.", names, cur, i -> Prefs.server(Servers.ORDER[i]));
-        col.addView(Ui.text(this, "Your lists, favourites and progress are saved on this device.", 13, Ui.FAINT, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(24), 0, 0));
+        option(play, "First video server", "Where episodes start.", names, cur, i -> Prefs.server(Servers.ORDER[i]));
+        option(play, "Switch servers automatically", "If a server doesn't load, try the next one.", new String[]{"On", "Off"},
+                Prefs.autoFailover() ? 0 : 1, i -> Prefs.autoFailover(i == 0));
+        LinearLayout read = section(col, "Reading");
+        option(read, "Reader", "Long strip scrolls; page mode turns one page at a time.", new String[]{"Long strip", "One page"},
+                "page".equals(Prefs.readMode()) ? 1 : 0, i -> Prefs.readMode(i == 1 ? "page" : "strip"));
+        option(read, "Page direction", "For page mode. Most manga read right to left.", new String[]{"Left to right", "Right to left"},
+                Prefs.rtl() ? 1 : 0, i -> Prefs.rtl(i == 1));
+        LinearLayout look = section(col, "Display");
+        option(look, "Titles", "How names are shown.", new String[]{"English", "Romaji"},
+                Prefs.englishTitles() ? 0 : 1, i -> { Prefs.englishTitles(i == 0); SHELVES.clear(); pages[0] = null; });
+        LinearLayout about = section(col, "App");
+        about.addView(Ui.text(this, "Rakumi " + BuildConfig.VERSION_NAME, 16, Ui.TEXT, true));
+        about.addView(Ui.text(this, "The app checks for new versions by itself and offers to install them.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(4), 0, Ui.dp(12)));
+        LinearLayout ab = Ui.row(this);
+        ab.addView(Ui.button(this, R.drawable.ic_download, "Check for updates", true, v -> Updates.check(this, true)));
+        about.addView(ab);
         TextView site = Ui.button(this, "Open the Rakumi website", false, v -> {
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Net.SITE))); } catch (Exception e) { Ui.toast(this, "No browser on this device."); }
         });
-        col.addView(site, Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(12), 0, 0));
-        col.addView(Ui.text(this, "Rakumi " + BuildConfig.VERSION_NAME + " · Rakumi hosts no video or manga files. Streams and pages come from third-party providers.", 12, Ui.FAINT, false),
-                Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(20), 0, 0));
-        sc.addView(col);
+        about.addView(site, Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(10), 0, 0));
+        col.addView(Ui.text(this, "Your lists, favourites and progress are saved on this device. Rakumi hosts no video or manga files: streams and pages come from third-party providers.", 12, Ui.FAINT, false),
+                Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(4), Ui.dp(20), Ui.dp(4), 0));
+        outer.addView(col, new LinearLayout.LayoutParams(Ui.wide(this) ? Math.min(Ui.dp(760), Ui.screenW(this) - Ui.dp(100)) : Ui.MATCH, Ui.WRAP));
+        sc.addView(outer);
         return sc;
+    }
+
+    LinearLayout section(LinearLayout col, String title) {
+        TextView h = Ui.text(this, title.toUpperCase(), 12, Ui.ACCENT, true);
+        h.setLetterSpacing(0.1f);
+        col.addView(h, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(6), Ui.dp(22), 0, Ui.dp(8)));
+        LinearLayout card = Ui.col(this);
+        card.setBackground(Ui.round(Ui.SURFACE, 20));
+        card.setPadding(Ui.dp(16), Ui.dp(16), Ui.dp(16), Ui.dp(16));
+        col.addView(card, Ui.lp(Ui.MATCH, Ui.WRAP));
+        return card;
     }
 
     interface Pick { void on(int i); }
 
-    void option(LinearLayout col, String title, String sub, String[] choices, int selected, Pick pick) {
-        col.addView(Ui.text(this, title, 16, Ui.TEXT, true), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(22), 0, 0));
-        col.addView(Ui.text(this, sub, 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(2), 0, Ui.dp(8)));
+    void option(LinearLayout card, String title, String sub, String[] choices, int selected, Pick pick) {
+        if (card.getChildCount() > 0) {
+            View line = new View(this);
+            line.setBackgroundColor(Ui.LINE);
+            card.addView(line, Ui.lp(Ui.MATCH, 1, 0, Ui.dp(14), 0, Ui.dp(14)));
+        }
+        card.addView(Ui.text(this, title, 15, Ui.TEXT, true));
+        card.addView(Ui.text(this, sub, 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(4), 0, Ui.dp(10)));
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
         LinearLayout r = Ui.row(this);
@@ -346,18 +535,21 @@ public class MainActivity extends Activity {
             for (int i = 0; i < choices.length; i++) {
                 final int k = i;
                 r.addView(Ui.chip(this, choices[i], i == sel[0], v -> { sel[0] = k; pick.on(k); paint[0].run(); r.getChildAt(k * 2).requestFocus(); }));
-                r.addView(new View(this), Ui.lp(Ui.dp(8), 1));
+                r.addView(Ui.gap(this, 8));
             }
         };
         paint[0].run();
         hs.addView(r);
-        col.addView(hs);
+        card.addView(hs);
     }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
-        // TV: the remote's menu key jumps to the tab bar.
-        if (e.getAction() == KeyEvent.ACTION_DOWN && e.getKeyCode() == KeyEvent.KEYCODE_MENU) { nav.getChildAt(Math.max(0, tab)).requestFocus(); return true; }
+        // TV: the remote's menu key jumps to the tabs.
+        if (e.getAction() == KeyEvent.ACTION_DOWN && e.getKeyCode() == KeyEvent.KEYCODE_MENU) {
+            for (int i = 0, n = 0; i < nav.getChildCount(); i++) if ("tab".equals(nav.getChildAt(i).getTag()) && n++ == tab) { nav.getChildAt(i).requestFocus(); break; }
+            return true;
+        }
         return super.dispatchKeyEvent(e);
     }
 }

@@ -40,6 +40,7 @@ public final class Net {
                 T v = job.run();
                 MAIN.post(() -> ok.ok(v));
             } catch (Exception e) {
+                android.util.Log.w("Rakumi", "request failed", e);
                 if (err != null) MAIN.post(() -> err.err(e));
             }
         });

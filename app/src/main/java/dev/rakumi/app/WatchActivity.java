@@ -88,17 +88,24 @@ public class WatchActivity extends Activity {
         below.addView(info);
         page.addView(below, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
 
-        titleView = Ui.text(this, "", 18, Ui.TEXT, true);
+        titleView = Ui.heading(this, "", 22);
         info.addView(titleView);
+        TextView show = Ui.text(this, m.title, 14, Ui.MUTED, false);
+        show.setMaxLines(2);
+        info.addView(show, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(6), 0, 0));
         LinearLayout nav = Ui.row(this);
-        prevBtn = Ui.button(this, "‹ Previous", false, v -> go(ep - 1));
-        nextBtn = Ui.button(this, "Next episode ›", true, v -> go(ep + 1));
-        nav.addView(prevBtn);
-        nav.addView(nextBtn, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(8), 0, 0, 0));
-        nav.addView(Ui.button(this, "Details", false, v -> finish()), Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(8), 0, 0, 0));
-        info.addView(nav, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(12), 0, 0));
+        prevBtn = Ui.button(this, R.drawable.ic_prev, "Previous", false, v -> go(ep - 1));
+        nextBtn = Ui.button(this, R.drawable.ic_next, "Next episode", true, v -> go(ep + 1));
+        nav.addView(prevBtn, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        nav.addView(nextBtn, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        ((LinearLayout.LayoutParams) nextBtn.getLayoutParams()).setMargins(Ui.dp(10), 0, 0, 0);
+        info.addView(nav, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(16), 0, 0));
+        info.addView(Ui.button(this, R.drawable.ic_info, "Episodes and details", false, v -> finish()), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
+        info.addView(Ui.text(this, "Tip: turn your phone sideways for full screen.", 12, Ui.FAINT, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(12), 0, 0));
 
-        info.addView(Ui.text(this, "Server", 14, Ui.MUTED, true), Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(18), 0, Ui.dp(6)));
+        TextView srv = Ui.text(this, "SERVER", 12, Ui.ACCENT, true);
+        srv.setLetterSpacing(0.1f);
+        info.addView(srv, Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(22), 0, Ui.dp(10)));
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
         serverRow = Ui.row(this);
@@ -111,6 +118,8 @@ public class WatchActivity extends Activity {
                 Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(14), 0, 0));
 
         setContentView(root);
+        Ui.pad(below, true, false, true, true);
+        Ui.onBars(playerBox, b -> { boolean ch = b[1] != sys[1]; sys = b; if (ch) fit(getResources().getConfiguration()); });
         fit(getResources().getConfiguration());
         load(false);
         Net.MAIN.postDelayed(ticker, 15000);
@@ -156,10 +165,15 @@ public class WatchActivity extends Activity {
     }
 
     /** Portrait: a 16:9 player with the controls under it. Landscape or TV: the player fills the screen. */
+    int[] sys = new int[4];
+
     void fit(Configuration c) {
         boolean full = Ui.isTv() || c.orientation == Configuration.ORIENTATION_LANDSCAPE;
         int w = getResources().getDisplayMetrics().widthPixels;
-        playerBox.getLayoutParams().height = full && !Ui.isTv() ? Ui.MATCH : Math.round(w * 9 / 16f);
+        // Portrait: the video starts under the status bar (or camera). Landscape: edge to edge.
+        int top = full ? 0 : sys[1];
+        playerBox.setPadding(0, top, 0, 0);
+        playerBox.getLayoutParams().height = full && !Ui.isTv() ? Ui.MATCH : Math.round(w * 9 / 16f) + top;
         if (Ui.isTv()) playerBox.getLayoutParams().height = Math.round(getResources().getDisplayMetrics().heightPixels * 0.72f);
         playerBox.requestLayout();
         below.setVisibility(full && !Ui.isTv() ? View.GONE : View.VISIBLE);
@@ -172,18 +186,13 @@ public class WatchActivity extends Activity {
         fit(c);
     }
 
-    void immersive(boolean on) {
-        //noinspection deprecation
-        getWindow().getDecorView().setSystemUiVisibility(on
-                ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                : View.SYSTEM_UI_FLAG_VISIBLE);
-    }
+    void immersive(boolean on) { Ui.immersive(this, on); }
 
     boolean isControl() { return "vidrift".equals(server); }
     int total() { return m.available() > 0 ? m.available() : Integer.MAX_VALUE; }
 
     void paint() {
-        titleView.setText(m.title + " · Episode " + ep);
+        titleView.setText("Episode " + ep);
         prevBtn.setEnabled(ep > 1); prevBtn.setAlpha(ep > 1 ? 1 : .4f);
         boolean hasNext = ep < total();
         nextBtn.setEnabled(hasNext); nextBtn.setAlpha(hasNext ? 1 : .4f);
@@ -208,7 +217,7 @@ public class WatchActivity extends Activity {
         JSONObject w = Store.watching(m.id);
         int start = 0;
         if (w != null && w.optInt("ep") == ep) {
-            double t = w.optDouble("time", 0), d = w.optDouble("duration", 0);
+            double t = w.optDouble("time", 0), d = w.optDouble("dur", 0);
             if (t > 10 && (d <= 0 || t / d < 0.92)) start = (int) t;
         }
         String src = Servers.url(server, m, ep, Prefs.audio(), start);
@@ -252,7 +261,6 @@ public class WatchActivity extends Activity {
         JSONObject t = Store.track("anime", m.id);
         int have = t == null ? 0 : t.optInt("progress", 0);
         if (ep > have) Store.progress(m, ep);
-        if (m.episodes > 0 && ep >= m.episodes) Store.setStatus(m, "completed");
     }
 
     void firstPlay() {

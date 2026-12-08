@@ -3,7 +3,10 @@ package dev.rakumi.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.Html;
@@ -17,10 +20,12 @@ import android.widget.AbsListView;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.json.JSONObject;
@@ -28,25 +33,27 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
-/** An anime (episodes) or a manga (chapters): cover, info, favourite, list status. */
+/** An anime (episodes) or a manga (chapters): banner, info, favourite, list status. Two panes in landscape. */
 public class DetailsActivity extends Activity {
 
     /** Chapter lists already loaded, by WeebCentral series id (the reader reuses them). */
     static final Map<String, List<Api.Chapter>> CHAPTERS = new HashMap<>();
 
     int id;
-    boolean manga;
+    boolean manga, chaptersLoading;
     Media m;
     String sid;
     List<Api.Chapter> chapters = new ArrayList<>();
     final List<Object> rows = new ArrayList<>();   // Integer episode numbers or Api.Chapter (newest first)
     String filter = "";
 
+    FrameLayout root;
     ListView list;
-    LinearLayout header;
-    TextView primary, favBtn, statusBtn, listNote;
+    TextView primary, statusBtn, listNote;
+    ImageView favBtn;
     Adapter adapter;
 
     @Override
@@ -55,147 +62,257 @@ public class DetailsActivity extends Activity {
         Ui.init(this);
         id = getIntent().getIntExtra("id", 0);
         manga = getIntent().getBooleanExtra("manga", false);
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         root.setBackgroundColor(Ui.BG);
-        ProgressBar pb = new ProgressBar(this);
-        root.addView(pb, new FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER));
         setContentView(root);
-        Net.bg(() -> Api.one(id), media -> { m = media; manga = m.manga; build(root); }, e -> {
+        load();
+    }
+
+    void load() {
+        root.removeAllViews();
+        ProgressBar pb = new ProgressBar(this);
+        pb.setIndeterminateTintList(ColorStateList.valueOf(Ui.ACCENT));
+        root.addView(pb, new FrameLayout.LayoutParams(Ui.dp(36), Ui.dp(36), Gravity.CENTER));
+        backButton();
+        Net.bg(() -> Api.one(id), media -> { m = media; manga = m.manga; build(); if (manga) loadChapters(); }, e -> {
             root.removeAllViews();
-            TextView t = Ui.text(this, "Couldn't load this title. Check your connection.", 15, Ui.MUTED, false);
-            t.setGravity(Gravity.CENTER);
-            root.addView(t, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.CENTER));
+            root.addView(Ui.retry(this, "Couldn't load this title. Check your connection.", this::load), new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.CENTER));
+            backButton();
         });
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        if (m != null) build();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (m != null) { paintActions(); if (adapter != null) adapter.notifyDataSetChanged(); }
+        if (m != null && primary != null) { paintActions(); if (adapter != null) adapter.notifyDataSetChanged(); }
     }
 
-    void build(FrameLayout root) {
+    void backButton() {
+        ImageView back = Ui.iconButton(this, R.drawable.ic_back, Color.WHITE, 0x80000000, v -> finish());
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(44), Ui.dp(44), Gravity.TOP | Gravity.START);
+        root.addView(back, lp);
+        Ui.onBars(back, b -> { lp.leftMargin = Ui.dp(12) + b[0]; lp.topMargin = Ui.dp(8) + b[1]; back.setLayoutParams(lp); });
+    }
+
+    void build() {
         root.removeAllViews();
+        boolean wide = Ui.wide(this);
+        adapter = new Adapter();
         list = new ListView(this);
         list.setDivider(null);
         list.setSelector(android.R.color.transparent);
         list.setItemsCanFocus(true);
-        list.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_OVERLAY);
-        header = Ui.col(this);
-        list.addHeaderView(header, null, false);
-        buildHeader();
-        adapter = new Adapter();
-        list.setAdapter(adapter);
-        root.addView(list, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
-        if (manga) loadChapters();
+        list.setClipToPadding(false);
+        list.setVerticalScrollBarEnabled(false);
+        LinearLayout listHead = Ui.col(this);
+        if (!wide) {
+            buildInfo(listHead, false);
+            buildListHead(listHead);
+            list.addHeaderView(listHead, null, false);
+            list.setAdapter(adapter);
+            list.setPadding(0, 0, 0, Ui.dp(16));
+            Ui.pad(list, true, false, true, true);
+            root.addView(list, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        } else {
+            LinearLayout two = Ui.row(this);
+            two.setGravity(Gravity.TOP);
+            ScrollView left = new ScrollView(this);
+            left.setVerticalScrollBarEnabled(false);
+            LinearLayout info = Ui.col(this);
+            info.setPadding(0, 0, 0, Ui.dp(20));
+            buildInfo(info, true);
+            left.addView(info);
+            Ui.pad(left, true, false, false, true);
+            two.addView(left, new LinearLayout.LayoutParams(0, Ui.MATCH, 0.46f));
+            buildListHead(listHead);
+            listHead.setPadding(0, Ui.dp(14), 0, 0);
+            list.addHeaderView(listHead, null, false);
+            list.setAdapter(adapter);
+            list.setPadding(Ui.dp(4), 0, 0, Ui.dp(16));
+            Ui.pad(list, false, true, true, true);
+            two.addView(list, new LinearLayout.LayoutParams(0, Ui.MATCH, 0.54f));
+            root.addView(two, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        }
+        backButton();
+        if (manga) { if (!chapters.isEmpty()) { listNote.setText(chapters.size() + " chapters"); fillRows(); } }
         else {
+            rows.clear();
             int n = m.available();
             for (int i = n; i >= 1; i--) rows.add(i);
-            listNote.setText(n > 0 ? n + (n == 1 ? " episode" : " episodes") + (m.nextEp > 0 ? " · episode " + m.nextEp + " is next" : "") : "Not out yet.");
+            listNote.setText(n > 0 ? n + (n == 1 ? " episode" : " episodes") + (m.nextEp > 0 ? " · episode " + m.nextEp + " airs next" : "") : "Not out yet.");
             adapter.notifyDataSetChanged();
         }
+        paintActions();
         primary.requestFocus();
     }
 
-    void buildHeader() {
+    static String releaseLabel(String s, boolean manga) {
+        switch (s) {
+            case "RELEASING": return manga ? "Publishing" : "Airing";
+            case "FINISHED": return "Finished";
+            case "NOT_YET_RELEASED": return "Coming soon";
+            case "HIATUS": return "On hiatus";
+            case "CANCELLED": return "Cancelled";
+            default: return "";
+        }
+    }
+
+    TextView pill(String s, int color) {
+        TextView t = Ui.text(this, s, 12, color, true);
+        t.setBackground(Ui.round(0xCC1A1D29, 99));
+        t.setPadding(Ui.dp(10), Ui.dp(5), Ui.dp(10), Ui.dp(5));
+        return t;
+    }
+
+    void buildInfo(LinearLayout into, boolean wide) {
+        int bannerH = wide ? Math.round(Ui.screenH(this) * 0.42f) : Ui.dp(250);
         FrameLayout top = new FrameLayout(this);
         ImageView banner = new ImageView(this);
         banner.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        banner.setAlpha(0.45f);
-        top.addView(banner, new FrameLayout.LayoutParams(Ui.MATCH, Ui.dp(190)));
-        Images.load(banner, m.banner.isEmpty() ? m.cover : m.banner, getResources().getDisplayMetrics().widthPixels / 2);
+        banner.setBackgroundColor(Ui.SURFACE);
+        top.addView(banner, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        View shade = new View(this);
+        shade.setBackground(Ui.fade(GradientDrawable.Orientation.TOP_BOTTOM, 0x99000000, 0x3307080D, 0xCC07080D, Ui.BG));
+        top.addView(shade, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        into.addView(top, Ui.lp(Ui.MATCH, bannerH));
+        Images.load(banner, m.banner.isEmpty() ? m.cover : m.banner, Ui.screenW(this) / 2);
+
         LinearLayout info = Ui.row(this);
         info.setGravity(Gravity.BOTTOM);
-        info.setPadding(Ui.dp(16), Ui.dp(90), Ui.dp(16), 0);
+        info.setPadding(Ui.dp(18), 0, Ui.dp(18), 0);
         ImageView cover = new ImageView(this);
         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        cover.setBackground(Ui.round(Ui.SURFACE2, 10));
+        cover.setBackground(Ui.round(Ui.SURFACE2, 14));
         cover.setClipToOutline(true);
-        info.addView(cover, Ui.lp(Ui.dp(110), Ui.dp(160)));
-        Images.load(cover, m.cover, Ui.dp(110));
+        cover.setElevation(Ui.dp(8));
+        int cw = Ui.dp(wide ? 104 : 116);
+        info.addView(cover, Ui.lp(cw, Math.round(cw * 1.45f)));
+        Images.load(cover, m.cover, cw);
         LinearLayout tcol = Ui.col(this);
-        TextView title = Ui.text(this, m.title, 21, Ui.TEXT, true);
+        TextView title = Ui.heading(this, m.title, wide ? 20 : 22);
         title.setMaxLines(3);
         title.setEllipsize(TextUtils.TruncateAt.END);
         tcol.addView(title);
-        tcol.addView(Ui.text(this, m.meta(), 13, Ui.MUTED, false), Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(4), 0, 0));
-        if (!m.genres.isEmpty()) tcol.addView(Ui.text(this, TextUtils.join(" · ", m.genres.subList(0, Math.min(4, m.genres.size()))), 12, Ui.FAINT, false), Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(4), 0, 0));
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout pills = Ui.row(this);
+        String rel = releaseLabel(m.status, manga);
+        if (!rel.isEmpty()) { pills.addView(pill(rel, "RELEASING".equals(m.status) ? 0xFF4ADE80 : Ui.MUTED)); pills.addView(Ui.gap(this, 6)); }
+        if (!m.format.isEmpty()) { pills.addView(pill(Ui.pretty(m.format), Ui.MUTED)); pills.addView(Ui.gap(this, 6)); }
+        if (m.year > 0) { pills.addView(pill(String.valueOf(m.year), Ui.MUTED)); pills.addView(Ui.gap(this, 6)); }
+        if (m.score > 0) {
+            TextView s = pill(String.format(Locale.US, "%.1f", m.score / 10.0), 0xFFFFC857);
+            s.setCompoundDrawablesRelative(Ui.tinted(this, R.drawable.ic_star, 0xFFFFC857, 12), null, null, null);
+            s.setCompoundDrawablePadding(Ui.dp(4));
+            pills.addView(s);
+        }
+        hs.addView(pills);
+        tcol.addView(hs, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
+        if (!m.genres.isEmpty()) {
+            TextView g = Ui.text(this, TextUtils.join(" · ", m.genres.subList(0, Math.min(4, m.genres.size()))), 12, Ui.FAINT, false);
+            g.setSingleLine(true);
+            g.setEllipsize(TextUtils.TruncateAt.END);
+            tcol.addView(g, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(8), 0, 0));
+        }
         info.addView(tcol, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
-        ((LinearLayout.LayoutParams) tcol.getLayoutParams()).setMargins(Ui.dp(14), 0, 0, Ui.dp(4));
-        top.addView(info, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
-        header.addView(top);
+        ((LinearLayout.LayoutParams) tcol.getLayoutParams()).setMargins(Ui.dp(14), 0, 0, Ui.dp(2));
+        into.addView(info, Ui.lp(Ui.MATCH, Ui.WRAP, 0, -Math.round(cw * (wide ? 0.5f : 0.9f)), 0, 0));
 
         LinearLayout actions = Ui.row(this);
-        actions.setPadding(Ui.dp(16), Ui.dp(16), Ui.dp(16), 0);
-        primary = Ui.button(this, "", true, v -> play());
-        actions.addView(primary);
-        favBtn = Ui.button(this, "♥", false, v -> {
+        actions.setPadding(Ui.dp(18), Ui.dp(18), Ui.dp(18), 0);
+        primary = Ui.button(this, manga ? R.drawable.ic_book : R.drawable.ic_play, "", true, v -> play());
+        actions.addView(primary, new LinearLayout.LayoutParams(0, Ui.dp(50), 1));
+        favBtn = Ui.iconButton(this, R.drawable.ic_heart_outline, Ui.TEXT, Ui.SURFACE2, v -> {
             boolean on = Store.toggleFav(m);
             Ui.toast(this, on ? "Added to favourites" : "Removed from favourites");
             paintActions();
         });
-        actions.addView(favBtn, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(8), 0, 0, 0));
-        statusBtn = Ui.button(this, "", false, v -> pickStatus());
-        actions.addView(statusBtn, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(8), 0, 0, 0));
-        header.addView(actions);
+        favBtn.setPadding(Ui.dp(13), Ui.dp(13), Ui.dp(13), Ui.dp(13));
+        actions.addView(favBtn, Ui.lp(Ui.dp(50), Ui.dp(50), Ui.dp(10), 0, 0, 0));
+        into.addView(actions);
+
+        LinearLayout second = Ui.row(this);
+        second.setPadding(Ui.dp(18), Ui.dp(10), Ui.dp(18), 0);
+        statusBtn = Ui.button(this, R.drawable.ic_add, "", false, v -> pickStatus());
+        second.addView(statusBtn, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
         if (m.related != null) {
             Media r = m.related;
-            TextView rel = Ui.button(this, manga ? "▶ Watch the anime" : "📖 Read the manga", false, v -> Ui.openDetails(this, r));
-            header.addView(rel, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(16), Ui.dp(10), 0, 0));
+            TextView relBtn = Ui.button(this, manga ? R.drawable.ic_play : R.drawable.ic_book, manga ? "The anime" : "The manga", false, v -> Ui.openDetails(this, r));
+            second.addView(relBtn, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+            ((LinearLayout.LayoutParams) relBtn.getLayoutParams()).setMargins(Ui.dp(10), 0, 0, 0);
         }
-        paintActions();
+        into.addView(second);
 
         String about = m.description.isEmpty() ? "No description yet." : Html.fromHtml(m.description, Html.FROM_HTML_MODE_LEGACY).toString().trim();
         TextView desc = Ui.text(this, about, 14, Ui.MUTED, false);
-        desc.setLineSpacing(0, 1.15f);
+        desc.setLineSpacing(Ui.dp(3), 1f);
         desc.setMaxLines(4);
         desc.setEllipsize(TextUtils.TruncateAt.END);
         desc.setFocusable(true);
-        desc.setBackground(Ui.focusable(Color.TRANSPARENT, 8));
-        desc.setPadding(Ui.dp(4), Ui.dp(4), Ui.dp(4), Ui.dp(4));
-        desc.setOnClickListener(v -> desc.setMaxLines(desc.getMaxLines() == 4 ? 200 : 4));
-        header.addView(desc, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(12), Ui.dp(14), Ui.dp(12), 0));
+        desc.setBackground(Ui.focusable(Color.TRANSPARENT, 10));
+        desc.setPadding(Ui.dp(6), Ui.dp(6), Ui.dp(6), Ui.dp(6));
+        TextView more = Ui.text(this, "More", 13, Ui.ACCENT, true);
+        desc.setOnClickListener(v -> { boolean open = desc.getMaxLines() == 4; desc.setMaxLines(open ? 400 : 4); more.setText(open ? "Less" : "More"); });
+        more.setOnClickListener(v -> desc.performClick());
+        into.addView(desc, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(12), Ui.dp(16), Ui.dp(12), 0));
+        into.addView(more, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(18), Ui.dp(2), 0, 0));
+    }
 
-        TextView h = Ui.text(this, manga ? "Chapters" : "Episodes", 18, Ui.TEXT, true);
-        header.addView(h, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(16), Ui.dp(20), Ui.dp(16), 0));
-        listNote = Ui.text(this, manga ? "Loading chapters…" : "", 13, Ui.FAINT, false);
-        header.addView(listNote, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(16), Ui.dp(2), Ui.dp(16), Ui.dp(6)));
+    void buildListHead(LinearLayout h) {
+        TextView t = Ui.heading(this, manga ? "Chapters" : "Episodes", 20);
+        h.addView(t, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(18), Ui.dp(22), Ui.dp(18), 0));
+        listNote = Ui.text(this, manga ? (chaptersLoading || chapters.isEmpty() ? "Loading chapters…" : "") : "", 13, Ui.FAINT, false);
+        h.addView(listNote, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(18), Ui.dp(6), Ui.dp(18), Ui.dp(10)));
         if (manga) {
+            LinearLayout field = Ui.row(this);
+            field.setBackground(Ui.round(Ui.SURFACE2, 99));
+            field.setPadding(Ui.dp(14), 0, Ui.dp(8), 0);
+            field.addView(Ui.icon(this, R.drawable.ic_search, Ui.MUTED), Ui.lp(Ui.dp(18), Ui.dp(18)));
             EditText go = new EditText(this);
             go.setHint("Go to chapter…");
             go.setHintTextColor(Ui.FAINT);
             go.setTextColor(Ui.TEXT);
+            go.setTextSize(14);
             go.setSingleLine(true);
-            go.setBackground(Ui.focusable(Ui.SURFACE2, 12));
-            go.setPadding(Ui.dp(14), Ui.dp(10), Ui.dp(14), Ui.dp(10));
+            go.setBackground(null);
+            go.setText(filter);
+            go.setPadding(Ui.dp(10), Ui.dp(12), Ui.dp(8), Ui.dp(12));
             go.addTextChangedListener(new TextWatcher() {
                 public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
                 public void onTextChanged(CharSequence s, int a, int b, int c) {}
                 public void afterTextChanged(Editable s) { filter = s.toString().trim(); fillRows(); }
             });
-            header.addView(go, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(16), Ui.dp(4), Ui.dp(16), Ui.dp(8)));
+            field.addView(go, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+            h.addView(field, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(16), 0, Ui.dp(16), Ui.dp(10)));
         }
     }
 
     /** Main button: next episode / continue reading / read from chapter 1. Plus the heart and list status. */
     void paintActions() {
+        if (primary == null) return;
         JSONObject t = Store.track(m.kind(), m.id);
         boolean fav = Store.fav(m);
-        favBtn.setText(fav ? "♥" : "♡");
-        favBtn.setTextColor(fav ? Ui.ACCENT : Ui.TEXT);
-        statusBtn.setText(t == null ? "+ Add to list" : Ui.statusLabel(t.optString("status"), manga) + " ▾");
+        favBtn.setImageResource(fav ? R.drawable.ic_heart : R.drawable.ic_heart_outline);
+        favBtn.setImageTintList(ColorStateList.valueOf(fav ? Ui.ACCENT : Ui.TEXT));
+        statusBtn.setText(t == null ? "Add to list" : Ui.statusLabel(t.optString("status"), manga));
+        statusBtn.setCompoundDrawablesRelative(Ui.tinted(this, t == null ? R.drawable.ic_add : R.drawable.ic_check, t == null ? Ui.TEXT : Ui.ACCENT, 18), null, null, null);
         if (manga) {
             JSONObject r = Store.reading(m.id);
-            primary.setText(r != null ? "📖 Continue · Ch " + r.optString("chapter") : "📖 Read chapter 1");
+            primary.setText(r != null ? "Continue · Ch " + r.optString("chapter") : "Read chapter 1");
             primary.setEnabled(sid != null && !chapters.isEmpty());
-            primary.setAlpha(primary.isEnabled() ? 1f : 0.5f);
         } else {
             JSONObject w = Store.watching(m.id);
             int next = nextEpisode();
-            primary.setText(w != null && w.optInt("ep") == next && w.optDouble("time") > 30 ? "▶ Resume EP " + next : "▶ Play EP " + next);
+            primary.setText(w != null && w.optInt("ep") == next && w.optDouble("time") > 30 ? "Resume episode " + next : "Play episode " + next);
             primary.setEnabled(m.available() > 0);
-            primary.setAlpha(primary.isEnabled() ? 1f : 0.5f);
         }
+        primary.setAlpha(primary.isEnabled() ? 1f : 0.5f);
     }
 
     int nextEpisode() {
@@ -238,6 +355,7 @@ public class DetailsActivity extends Activity {
     }
 
     void loadChapters() {
+        chaptersLoading = true;
         Net.bg(() -> {
             String s = Api.findSeries(m);
             if (s == null) return null;
@@ -246,20 +364,25 @@ public class DetailsActivity extends Activity {
             sid = s;
             return c;
         }, c -> {
+            chaptersLoading = false;
             if (c == null || c.isEmpty()) { listNote.setText("No chapters to read in the app for this title yet."); return; }
             chapters = c;
-            listNote.setText(c.size() + " chapters · ✓ = finished");
+            listNote.setText(c.size() + " chapters");
             fillRows();
             paintActions();
-        }, e -> listNote.setText("Couldn't load chapters. Check your connection."));
+        }, e -> {
+            chaptersLoading = false;
+            listNote.setText("Couldn't load chapters. Tap to try again.");
+            listNote.setOnClickListener(v -> { listNote.setOnClickListener(null); listNote.setText("Loading chapters…"); loadChapters(); });
+        });
     }
 
     void fillRows() {
-        if (!manga) return;
+        if (!manga || adapter == null) return;
         rows.clear();
         for (int i = chapters.size() - 1; i >= 0; i--) {
             Api.Chapter c = chapters.get(i);
-            if (filter.isEmpty() || c.chapter.startsWith(filter) || c.title.toLowerCase().contains(filter.toLowerCase())) rows.add(c);
+            if (filter.isEmpty() || c.chapter.startsWith(filter) || c.title.toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT))) rows.add(c);
         }
         adapter.notifyDataSetChanged();
     }
@@ -270,57 +393,72 @@ public class DetailsActivity extends Activity {
         public long getItemId(int i) { return i; }
 
         public View getView(int i, View v, ViewGroup parent) {
-            LinearLayout r;
-            if (v == null) {
-                r = Ui.row(DetailsActivity.this);
-                r.setPadding(Ui.dp(14), Ui.dp(12), Ui.dp(14), Ui.dp(12));
-                r.setBackground(Ui.focusable(Ui.SURFACE, 12));
-                r.setFocusable(true);
-                r.setClickable(true);
-                TextView tick = Ui.text(DetailsActivity.this, "", 16, Ui.ACCENT, true);
-                tick.setGravity(Gravity.CENTER);
-                r.addView(tick, Ui.lp(Ui.dp(26), Ui.WRAP));
-                LinearLayout c = Ui.col(DetailsActivity.this);
-                TextView a = Ui.text(DetailsActivity.this, "", 15, Ui.TEXT, true);
-                a.setSingleLine(true); a.setEllipsize(TextUtils.TruncateAt.END);
-                TextView b = Ui.text(DetailsActivity.this, "", 12, Ui.FAINT, false);
-                b.setSingleLine(true); b.setEllipsize(TextUtils.TruncateAt.END);
-                c.addView(a); c.addView(b);
-                r.addView(c, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
-                AbsListView.LayoutParams lp = new AbsListView.LayoutParams(Ui.MATCH, Ui.WRAP);
-                r.setLayoutParams(lp);
-                FrameLayout wrap = new FrameLayout(DetailsActivity.this);
-                wrap.setPadding(Ui.dp(12), Ui.dp(3), Ui.dp(12), Ui.dp(3));
-                wrap.addView(r);
-                v = wrap;
-            }
-            r = (LinearLayout) ((FrameLayout) v).getChildAt(0);
-            TextView tick = (TextView) r.getChildAt(0);
+            if (v == null) v = newRow();
+            LinearLayout r = (LinearLayout) ((FrameLayout) v).getChildAt(0);
+            FrameLayout badge = (FrameLayout) r.getChildAt(0);
+            TextView num = (TextView) badge.getChildAt(0);
+            ImageView tick = (ImageView) badge.getChildAt(1);
             LinearLayout c = (LinearLayout) r.getChildAt(1);
             TextView a = (TextView) c.getChildAt(0), b = (TextView) c.getChildAt(1);
             Object o = rows.get(i);
             boolean done;
+            String n;
             if (o instanceof Integer) {
                 int ep = (Integer) o;
                 JSONObject t = Store.track("anime", m.id);
                 done = t != null && t.optInt("progress") >= ep;
+                n = String.valueOf(ep);
                 a.setText("Episode " + ep);
                 JSONObject w = Store.watching(m.id);
-                b.setText(w != null && w.optInt("ep") == ep && w.optDouble("dur") > 0 ? "Stopped at " + (int) (w.optDouble("time") / 60) + " min" : "");
-                b.setVisibility(b.getText().length() > 0 ? View.VISIBLE : View.GONE);
+                double time = w == null ? 0 : w.optDouble("time", 0), dur = w == null ? 0 : w.optDouble("dur", 0);
+                b.setText(w != null && w.optInt("ep") == ep && time > 30 && !done ? "Stopped at " + (int) (time / 60) + " min" + (dur > 0 ? " of " + (int) (dur / 60) : "") : done ? "Watched" : "");
                 r.setOnClickListener(x -> watch(ep));
             } else {
                 Api.Chapter ch = (Api.Chapter) o;
                 done = Store.chapterDone(m.id, ch.chapter);
+                n = ch.chapter.isEmpty() ? "1" : ch.chapter;
                 a.setText(Ui.chapterLabel(ch.chapter) + (ch.title.isEmpty() ? "" : " · " + ch.title));
-                b.setText(ch.at > 0 ? DateUtils.getRelativeTimeSpanString(ch.at).toString() : "");
-                b.setVisibility(ch.at > 0 ? View.VISIBLE : View.GONE);
+                b.setText((done ? "Read" : "") + (ch.at > 0 ? (done ? " · " : "") + DateUtils.getRelativeTimeSpanString(ch.at) : ""));
                 r.setOnClickListener(x -> read(ch.id));
             }
-            tick.setText(done ? "✓" : "•");
-            tick.setTextColor(done ? Ui.ACCENT : Ui.LINE);
+            b.setVisibility(b.getText().length() > 0 ? View.VISIBLE : View.GONE);
+            num.setText(n.length() > 4 ? n.substring(0, 4) : n);
+            num.setTextSize(n.length() > 3 ? 11 : 13);
+            num.setVisibility(done ? View.GONE : View.VISIBLE);
+            tick.setVisibility(done ? View.VISIBLE : View.GONE);
+            badge.setBackground(done ? Ui.accentButton(99) : Ui.round(Ui.SURFACE2, 99));
             a.setTextColor(done ? Ui.MUTED : Ui.TEXT);
             return v;
+        }
+
+        View newRow() {
+            LinearLayout r = Ui.row(DetailsActivity.this);
+            r.setPadding(Ui.dp(12), Ui.dp(11), Ui.dp(14), Ui.dp(11));
+            r.setBackground(Ui.focusable(Ui.SURFACE, 16));
+            r.setFocusable(true);
+            r.setClickable(true);
+            FrameLayout badge = new FrameLayout(DetailsActivity.this);
+            TextView num = Ui.text(DetailsActivity.this, "", 13, Ui.MUTED, true);
+            num.setGravity(Gravity.CENTER);
+            badge.addView(num, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+            ImageView tick = Ui.icon(DetailsActivity.this, R.drawable.ic_check, Color.WHITE);
+            badge.addView(tick, new FrameLayout.LayoutParams(Ui.dp(18), Ui.dp(18), Gravity.CENTER));
+            r.addView(badge, Ui.lp(Ui.dp(38), Ui.dp(38)));
+            LinearLayout c = Ui.col(DetailsActivity.this);
+            TextView a = Ui.text(DetailsActivity.this, "", 15, Ui.TEXT, true);
+            a.setSingleLine(true); a.setEllipsize(TextUtils.TruncateAt.END);
+            TextView b = Ui.text(DetailsActivity.this, "", 12, Ui.FAINT, false);
+            b.setSingleLine(true); b.setEllipsize(TextUtils.TruncateAt.END);
+            c.addView(a);
+            c.addView(b, Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(4), 0, 0));
+            r.addView(c, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+            ((LinearLayout.LayoutParams) c.getLayoutParams()).setMargins(Ui.dp(12), 0, Ui.dp(8), 0);
+            r.addView(Ui.icon(DetailsActivity.this, manga ? R.drawable.ic_next : R.drawable.ic_play, Ui.FAINT), Ui.lp(Ui.dp(20), Ui.dp(20)));
+            FrameLayout wrap = new FrameLayout(DetailsActivity.this);
+            wrap.setPadding(Ui.dp(14), Ui.dp(4), Ui.dp(14), Ui.dp(4));
+            wrap.addView(r, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+            wrap.setLayoutParams(new AbsListView.LayoutParams(Ui.MATCH, Ui.WRAP));
+            return wrap;
         }
     }
 }

@@ -61,7 +61,10 @@ public final class Store {
             if (t == null) t = m.slim().put("addedAt", now());
             int total = m.manga ? m.chapters : m.episodes;
             if (total == 0) total = t.optInt("total");
-            String st = total > 0 && n >= total ? "completed" : "current";
+            // Reaching the latest episode / chapter of a series that is still coming out keeps it in Watching / Reading.
+            boolean ended = m.status.isEmpty() ? "FINISHED".equals(t.optString("mstatus")) || "CANCELLED".equals(t.optString("mstatus")) : m.ended();
+            String st = total > 0 && n >= total && ended ? "completed" : "current";
+            if (!m.status.isEmpty()) t.put("mstatus", m.status);
             t.put("progress", Math.max(n, t.optInt("progress"))).put("status", st).put("updatedAt", now());
             if (total > 0) t.put("total", total);
             tracker.put(key(m), t);
