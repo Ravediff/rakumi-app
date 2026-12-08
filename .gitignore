@@ -1,0 +1,9 @@
+# Build output and local machine settings
+build/
+.gradle/
+local.properties
+release/
+*.keystore
+*.jks
+.idea/
+*.iml

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rakumi</string>
+    <string name="offline">No connection. Check your internet and try again.</string>
+    <string name="retry">Retry</string>
+</resources>

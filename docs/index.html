@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rakumi for Android &amp; Android TV</title>
+<meta name="description" content="Download the Rakumi app: watch anime, read manga and track it all on your phone, tablet or Android TV.">
+<meta name="theme-color" content="#07080d">
+<link rel="icon" href="icon.webp" type="image/webp">
+<style>
+  :root { --bg: #07080d; --card: #11131c; --line: #22263a; --text: #eef0f7; --dim: #9aa0b8; --accent: #ff4d6d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(1200px 600px at 80% -10%, #2a0f22 0%, transparent 60%), var(--bg); color: var(--text);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 100vh; }
+  main { max-width: 880px; margin: 0 auto; padding: 56px 22px 40px; }
+  header { display: flex; align-items: center; gap: 18px; }
+  header img { width: 76px; height: 76px; border-radius: 20px; }
+  h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.1; margin: 0; letter-spacing: -0.02em; }
+  .tag { color: var(--dim); margin: 4px 0 0; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; margin: 34px 0 10px; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 14px; font-weight: 700; text-decoration: none; }
+  .btn.main { background: var(--accent); color: #fff; }
+  .btn.ghost { border: 1px solid var(--line); color: var(--text); }
+  .btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .meta { color: var(--dim); font-size: 0.9rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin: 40px 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 1.02rem; }
+  .card p { margin: 0; color: var(--dim); font-size: 0.94rem; }
+  h2 { font-size: 1.3rem; margin: 44px 0 10px; }
+  ol { padding-left: 20px; color: var(--dim); } ol b { color: var(--text); }
+  #notes { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 6px 22px 16px; }
+  #notes h3 { margin-top: 18px; } #notes ul { color: var(--dim); padding-left: 20px; }
+  footer { color: var(--dim); font-size: 0.84rem; margin-top: 50px; border-top: 1px solid var(--line); padding-top: 18px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icon.webp" alt="" width="76" height="76">
+    <div>
+      <h1>Rakumi for Android</h1>
+      <p class="tag">Anime and manga, in one sea. Now an app for your phone, tablet and TV.</p>
+    </div>
+  </header>
+
+  <div class="cta">
+    <a class="btn main" id="dl" href="#">⬇ Download APK</a>
+    <a class="btn ghost" href="https://rakumi.kalpafernando342.workers.dev">Open the website</a>
+    <a class="btn ghost" id="rel" href="#">All releases</a>
+  </div>
+  <p class="meta" id="ver">Android 7.0 or newer · under 30 KB</p>
+
+  <div class="grid">
+    <div class="card"><h3>📺 Made for TV too</h3><p>Shows up on the Android TV and Google TV home screen. Move with the remote, big text, Back works.</p></div>
+    <div class="card"><h3>▶ Watch</h3><p>Japanese or English audio, several servers, and automatic switching if one fails.</p></div>
+    <div class="card"><h3>📖 Read</h3><p>A built-in manga reader with your progress saved.</p></div>
+    <div class="card"><h3>✓ Track</h3><p>Lists, stats, a yearly recap and a share card.</p></div>
+  </div>
+
+  <h2>Install</h2>
+  <ol>
+    <li><b>Download</b> Rakumi.apk with the button above.</li>
+    <li><b>Open it.</b> If Android asks, allow installs from your browser or file manager.</li>
+    <li><b>On a TV:</b> copy the APK with a USB stick or a "send files to TV" app, then open it with a file manager.</li>
+  </ol>
+
+  <h2>Patch notes</h2>
+  <div id="notes"><p class="meta">Loading the latest patch notes…</p></div>
+
+  <footer>Rakumi hosts no video or manga files. Streams and pages come from third-party providers.</footer>
+</main>
+<script>
+  // Works out the repo from the GitHub Pages address (user.github.io/repo/), so nothing is hard-coded.
+  const user = location.hostname.split('.')[0];
+  const repo = location.pathname.split('/').filter(Boolean)[0] || '';
+  const base = `https://github.com/${user}/${repo}`;
+  document.getElementById('dl').href = `${base}/releases/latest/download/Rakumi.apk`;
+  document.getElementById('rel').href = `${base}/releases`;
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  // Turns the release's notes (simple Markdown) into HTML.
+  function md(text) {
+    let html = '', list = '';
+    for (const raw of text.split(/\r?\n/)) {
+      const l = raw.trim();
+      const item = l.match(/^(?:[-*]|\d+\.)\s+(.*)/);
+      if (item) { list += `<li>${inline(item[1])}</li>`; continue; }
+      if (list) { html += `<ul>${list}</ul>`; list = ''; }
+      if (/^#{1,3}\s/.test(l)) html += `<h3>${inline(l.replace(/^#+\s*/, ''))}</h3>`;
+      else if (l) html += `<p>${inline(l)}</p>`;
+    }
+    return html + (list ? `<ul>${list}</ul>` : '');
+  }
+  fetch(`https://api.github.com/repos/${user}/${repo}/releases/latest`)
+    .then(r => r.ok ? r.json() : Promise.reject())
+    .then(r => {
+      document.getElementById('ver').textContent = `${r.name || r.tag_name} · Android 7.0 or newer · released ${new Date(r.published_at).toLocaleDateString()}`;
+      document.getElementById('notes').innerHTML = md(r.body || '');
+    })
+    .catch(() => { document.getElementById('notes').innerHTML = `<p class="meta">See the <a href="${base}/releases">releases page</a>.</p>`; });
+</script>
+</body>
+</html>

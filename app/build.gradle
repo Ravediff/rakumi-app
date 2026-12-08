@@ -1,0 +1,34 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'dev.rakumi.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'dev.rakumi.app'
+        minSdk 24          // Android 7.0+, phones, tablets and Android TV / Fire TV
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        // The site the app opens. Change it here if the site moves.
+        buildConfigField 'String', 'SITE', '"https://rakumi.kalpafernando342.workers.dev"'
+    }
+
+    buildFeatures { buildConfig true }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Signed with the local debug key so the APK installs straight away (sideloading).
+            // For the Play Store, make your own upload key and set a signingConfig here.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
