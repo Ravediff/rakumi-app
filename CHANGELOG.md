@@ -1,5 +1,15 @@
 # Patch notes
 
+## v1.6 — 9 December 2026
+
+More of Rakumi is now available inside the native app.
+
+- **Rakumi account:** sign in with Google or email on the website, then return to the app to use chats, friends, groups, playlists, profiles and the forum.
+- **Social screen:** open shared Rakumi pages directly in the app, including chats and profiles.
+- **Theme studio:** choose a light or dark look, customise colours, and set an anime wallpaper.
+- **What's new:** view release notes from Settings; the app also surfaces new-version notes.
+- **Player and reader polish:** improved theme support and screen controls.
+
 ## v1.5 — 9 December 2026
 
 Rakumi Live, an 18+ switch, and the right chapters on the right series.

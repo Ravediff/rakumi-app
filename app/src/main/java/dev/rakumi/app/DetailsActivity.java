@@ -74,7 +74,12 @@ public class DetailsActivity extends Activity {
         pb.setIndeterminateTintList(ColorStateList.valueOf(Ui.ACCENT));
         root.addView(pb, new FrameLayout.LayoutParams(Ui.dp(36), Ui.dp(36), Gravity.CENTER));
         backButton();
-        Net.bg(() -> Api.one(id), media -> { m = media; manga = m.manga; build(); if (manga) loadChapters(); }, e -> {
+        Net.bg(() -> Api.one(id), media -> {
+            m = media; manga = m.manga; build(); if (manga) loadChapters();
+            // A shared episode link (from a chat): straight into the player, at the shared moment.
+            int play = getIntent().getIntExtra("play", 0);
+            if (play > 0 && !manga) { getIntent().removeExtra("play"); watch(play, getIntent().getIntExtra("t", 0)); }
+        }, e -> {
             root.removeAllViews();
             root.addView(Ui.retry(this, "Couldn't load this title. Check your connection.", this::load), new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.CENTER));
             backButton();
@@ -183,7 +188,7 @@ public class DetailsActivity extends Activity {
 
     TextView pill(String s, int color) {
         TextView t = Ui.text(this, s, 12, color, true);
-        t.setBackground(Ui.round(0xCC1A1D29, 99));
+        t.setBackground(Ui.round(Ui.surface2A(0xCC), 99));
         t.setPadding(Ui.dp(10), Ui.dp(5), Ui.dp(10), Ui.dp(5));
         return t;
     }
@@ -196,7 +201,7 @@ public class DetailsActivity extends Activity {
         banner.setBackgroundColor(Ui.SURFACE);
         top.addView(banner, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
         View shade = new View(this);
-        shade.setBackground(Ui.fade(GradientDrawable.Orientation.TOP_BOTTOM, 0x99000000, 0x3307080D, 0xCC07080D, Ui.BG));
+        shade.setBackground(Ui.fade(GradientDrawable.Orientation.TOP_BOTTOM, 0x99000000, Ui.bgA(0x33), Ui.bgA(0xCC), Ui.BG));
         top.addView(shade, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
         into.addView(top, Ui.lp(Ui.MATCH, bannerH));
         Images.load(banner, m.banner.isEmpty() ? m.cover : m.banner, Ui.screenW(this) / 2);
@@ -364,9 +369,10 @@ public class DetailsActivity extends Activity {
         read(cid);
     }
 
-    void watch(int ep) {
+    void watch(int ep) { watch(ep, 0); }
+    void watch(int ep, int t) {
         WatchActivity.media = m;
-        startActivity(new Intent(this, WatchActivity.class).putExtra("ep", ep));
+        startActivity(new Intent(this, WatchActivity.class).putExtra("ep", ep).putExtra("t", t));
     }
 
     void read(String cid) {

@@ -36,8 +36,13 @@ import java.util.Locale;
 public final class Ui {
     private Ui() {}
 
-    public static final int BG = 0xFF07080D, SURFACE = 0xFF10121A, SURFACE2 = 0xFF1A1D29, LINE = 0xFF262A3B;
-    public static final int TEXT = 0xFFF2F3F8, MUTED = 0xFFA3A8BF, FAINT = 0xFF6E7390, ACCENT = 0xFFFF4D6D, ACCENT2 = 0xFFFF7A59;
+    /* The palette: set from the theme (Theme.java) each time a screen starts, so a new theme shows on every screen. */
+    public static int BG = 0xFF07080D, SURFACE = 0xFF10121A, SURFACE2 = 0xFF1A1D29, LINE = 0xFF262A3B;
+    public static int TEXT = 0xFFF2F3F8, MUTED = 0xFFA3A8BF, FAINT = 0xFF6E7390, ACCENT = 0xFFFF4D6D, ACCENT2 = 0xFFFF7A59;
+    public static boolean LIGHT = false;
+    /** The page background with the given alpha (0x00-0xFF). */
+    public static int bgA(int alpha) { return (alpha << 24) | (BG & 0xFFFFFF); }
+    public static int surface2A(int alpha) { return (alpha << 24) | (SURFACE2 & 0xFFFFFF); }
     public static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     static float density = 2f;
@@ -47,8 +52,11 @@ public final class Ui {
         density = a.getResources().getDisplayMetrics().density;
         UiModeManager m = (UiModeManager) a.getSystemService(Context.UI_MODE_SERVICE);
         tv = m != null && m.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
-        Prefs.init(a); Store.init(a); Images.init(a); Music.init(a);
+        Prefs.init(a); Store.init(a); Images.init(a); Music.init(a); Account.init(a);
+        Theme.apply(a);
+        a.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));
         edgeToEdge(a);
+        lightBars(a, LIGHT);
     }
 
     /**
@@ -70,6 +78,24 @@ public final class Ui {
         }
         if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
         else w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    /** Dark status / navigation bar icons on a light theme. */
+    @SuppressWarnings("deprecation")
+    public static void lightBars(Activity a, boolean light) {
+        Window w = a.getWindow();
+        w.getDecorView();   // makes the window's views, which the bar settings need
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController c = w.getInsetsController();
+            if (c == null) return;
+            int m = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            c.setSystemBarsAppearance(light ? m : 0, m);
+        } else if (Build.VERSION.SDK_INT >= 23) {
+            View d = w.getDecorView();
+            int f = d.getSystemUiVisibility();
+            int bits = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+            d.setSystemUiVisibility(light ? f | bits : f & ~bits);
+        }
     }
 
     /** Hides (true) or shows the status and navigation bars; swiping from the edge brings them back for a moment. */
@@ -124,7 +150,7 @@ public final class Ui {
      */
     public static View statusScrim(Context c) {
         View v = new View(c);
-        v.setBackground(fade(GradientDrawable.Orientation.TOP_BOTTOM, 0xF507080D, 0xD907080D));
+        v.setBackground(fade(GradientDrawable.Orientation.TOP_BOTTOM, Ui.bgA(0xF5), Ui.bgA(0xD9)));
         v.setLayoutParams(new FrameLayout.LayoutParams(MATCH, 0, Gravity.TOP));
         onBars(v, b -> { ViewGroup.LayoutParams lp = v.getLayoutParams(); lp.height = b[1]; v.setLayoutParams(lp); });
         return v;

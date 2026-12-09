@@ -97,6 +97,24 @@ public final class Updates {
                 .show();
     }
 
+    /** After an update (not a first install): this version's patch notes, once. */
+    public static void whatsNew(Activity a) {
+        String seen = Prefs.p.getString("seenVersion", "");
+        // 1.5 and older didn't note the version: having checked for updates before means this is an update.
+        if (seen.isEmpty() && Prefs.updateCheckedAt() > 0) seen = "older";
+        Prefs.p.edit().putString("seenVersion", BuildConfig.VERSION_NAME).apply();
+        if (seen.isEmpty() || seen.equals(BuildConfig.VERSION_NAME)) return;
+        Net.bg(Updates::latest, r -> {
+            if (a.isFinishing() || r == null || newer(r.version, BuildConfig.VERSION_NAME) != 0 || r.notes.isEmpty()) return;
+            new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("What's new in Rakumi " + r.version)
+                    .setMessage(plain(r.notes))
+                    .setPositiveButton("Nice", null)
+                    .setNeutralButton("Full notes", (d, w) -> SocialActivity.open(a, "whatsnew.html"))
+                    .show();
+        }, e -> {});
+    }
+
     /** Called when the app comes back to the front: carries on with an update that was waiting for permission. */
     public static void resume(Activity a) {
         if (pending == null || busy) return;

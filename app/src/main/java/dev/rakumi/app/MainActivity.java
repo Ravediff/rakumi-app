@@ -8,6 +8,7 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextUtils;
@@ -63,6 +64,7 @@ public class MainActivity extends Activity {
         build();
         openLink(getIntent());
         Net.MAIN.postDelayed(() -> { if (!isFinishing()) Updates.check(this, false); }, 2500);
+        Updates.whatsNew(this);
     }
 
     @Override
@@ -77,7 +79,7 @@ public class MainActivity extends Activity {
         boolean wide = Ui.wide(this);
         content = new FrameLayout(this);
         nav = wide ? Ui.col(this) : Ui.row(this);
-        nav.setBackgroundColor(wide ? Ui.SURFACE : 0xF70E1017);
+        nav.setBackgroundColor(wide ? Ui.SURFACE : Ui.bgA(0xF7));
         if (wide) {
             nav.setGravity(Gravity.CENTER_HORIZONTAL);
             nav.setPadding(Ui.dp(6), Ui.dp(14), Ui.dp(6), Ui.dp(14));
@@ -90,6 +92,7 @@ public class MainActivity extends Activity {
         } else nav.setPadding(Ui.dp(6), Ui.dp(8), Ui.dp(6), Ui.dp(8));
         for (int i = 0; i < TABS.length; i++) {
             final int k = i;
+            if (i == 3) addNavButton(wide, R.drawable.ic_chat, "Social", "social", v -> SocialActivity.open(this, "chats.html"));
             LinearLayout b = Ui.col(this);
             b.setGravity(Gravity.CENTER);
             b.setPadding(0, Ui.dp(4), 0, Ui.dp(4));
@@ -122,8 +125,10 @@ public class MainActivity extends Activity {
             Ui.pad(nav, true, false, true, true);
             Ui.pad(content, true, false, true, false);
         }
-        root.setBackgroundColor(Ui.BG);
         FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(Ui.BG);
+        themeSig = Theme.code();
+        wallpaper(frame);
         frame.addView(root, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
         scrim = Ui.statusScrim(this);
         frame.addView(scrim);
@@ -135,15 +140,48 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) { super.onNewIntent(intent); openLink(intent); }
 
-    /** Rakumi website links (anime / manga pages) open the matching screen. */
+    String themeSig = "";
+
+    /** Your anime wallpaper (Theme studio) behind the tabs: blurred on Android 12+, darkened by the theme's colour. */
+    void wallpaper(FrameLayout frame) {
+        String url = Theme.wallUrl();
+        if (url.isEmpty() || Ui.isTv()) return;
+        ImageView img = new ImageView(this);
+        img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        if (Build.VERSION.SDK_INT >= 31 && Theme.blur() > 0)
+            img.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(Ui.dp(Theme.blur()) / 2f, Ui.dp(Theme.blur()) / 2f, android.graphics.Shader.TileMode.CLAMP));
+        Images.load(img, url, Ui.screenW(this));
+        frame.addView(img, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        View dim = new View(this);
+        int a = Math.round(Math.max(Theme.dim(), Ui.LIGHT ? 75 : 0) * 2.55f);
+        dim.setBackground(Ui.fade(GradientDrawable.Orientation.TOP_BOTTOM, Ui.bgA(Math.round(a * .85f)), Ui.bgA(a), Ui.bgA(Math.min(255, a + 30))));
+        frame.addView(dim, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+    }
+
+    /**
+     * Rakumi website links open the matching screen: anime / manga pages, a shared episode (at its moment),
+     * and chats, friends, playlists and profiles in the Social screen.
+     */
     void openLink(Intent i) {
         Uri u = i == null ? null : i.getData();
         if (u == null) return;
+        String path = u.getPath() == null ? "" : u.getPath();
+        for (String p : new String[]{"chats", "friends", "lists", "profile", "forum", "whatsnew"}) {
+            if (path.contains("/" + p)) {
+                String page = p + ".html" + (u.getEncodedQuery() != null ? "?" + u.getEncodedQuery() : "") + (u.getEncodedFragment() != null ? "#" + u.getEncodedFragment() : "");
+                SocialActivity.open(this, page);
+                return;
+            }
+        }
         try {
             int id = Integer.parseInt(u.getQueryParameter("id"));
-            String path = u.getPath() == null ? "" : u.getPath();
             boolean manga = path.contains("manga") || path.contains("read");
-            startActivity(new Intent(this, DetailsActivity.class).putExtra("id", id).putExtra("manga", manga));
+            Intent d = new Intent(this, DetailsActivity.class).putExtra("id", id).putExtra("manga", manga);
+            if (path.contains("watch")) {
+                try { d.putExtra("play", Integer.parseInt(u.getQueryParameter("ep"))); } catch (Exception e) { d.putExtra("play", 1); }
+                try { d.putExtra("t", Integer.parseInt(u.getQueryParameter("t"))); } catch (Exception ignored) {}
+            }
+            startActivity(d);
         } catch (Exception ignored) {}
     }
 
@@ -151,9 +189,30 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Updates.resume(this);
+        // Back from the Theme studio with a new look: redraw everything in it.
+        if (!themeSig.equals(Theme.code())) { Ui.init(this); Arrays.fill(pages, null); build(); return; }
+        if (shown == 3) { pages[3] = null; shown = -1; show(3); }
         // Progress may have changed in the reader or player: rebuild what shows it.
         if (shown == 0 && pages[0] != null) refreshContinue();
         if (shown == 2) { pages[2] = null; shown = -1; show(2); }
+    }
+
+    /** A bar button that opens another screen rather than switching tabs. */
+    void addNavButton(boolean wide, int iconRes, String label, String tag, View.OnClickListener l) {
+        LinearLayout b = Ui.col(this);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(0, Ui.dp(4), 0, Ui.dp(4));
+        b.setBackground(Ui.focusable(Color.TRANSPARENT, 16));
+        b.setFocusable(true);
+        b.setClickable(true);
+        b.setTag(tag);
+        FrameLayout pill = new FrameLayout(this);
+        pill.addView(Ui.icon(this, iconRes, Ui.MUTED), new FrameLayout.LayoutParams(Ui.dp(22), Ui.dp(22), Gravity.CENTER));
+        b.addView(pill, Ui.lp(Ui.dp(56), Ui.dp(30)));
+        b.addView(Ui.text(this, label, 11, Ui.FAINT, true), Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(4), 0, 0));
+        b.setOnClickListener(l);
+        if (wide) nav.addView(b, Ui.lp(Ui.dp(72), Ui.WRAP, 0, Ui.dp(4), 0, Ui.dp(4)));
+        else nav.addView(b, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
     }
 
     void show(int k) {
@@ -166,7 +225,7 @@ public class MainActivity extends Activity {
             LinearLayout b = (LinearLayout) c;
             boolean on = n++ == k;
             FrameLayout pill = (FrameLayout) b.getChildAt(0);
-            pill.setBackground(on ? Ui.round(0x33FF4D6D, 99) : null);
+            pill.setBackground(on ? Ui.round(0x33000000 | (Ui.ACCENT & 0xFFFFFF), 99) : null);
             ((ImageView) pill.getChildAt(0)).setImageTintList(ColorStateList.valueOf(on ? Ui.ACCENT : Ui.MUTED));
             ((TextView) b.getChildAt(1)).setTextColor(on ? Ui.TEXT : Ui.FAINT);
         }
@@ -334,14 +393,14 @@ public class MainActivity extends Activity {
         img.setBackgroundColor(Ui.SURFACE);
         hero.addView(img, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
         View shade = new View(this);
-        shade.setBackground(Ui.fade(GradientDrawable.Orientation.TOP_BOTTOM, 0x99000000, 0x00000000, 0x6607080D, Ui.BG));
+        shade.setBackground(Ui.fade(GradientDrawable.Orientation.TOP_BOTTOM, Ui.LIGHT ? Ui.bgA(0xC8) : 0x99000000, Ui.LIGHT ? Ui.bgA(0x40) : 0x00000000, Ui.bgA(0x66), Ui.BG));
         hero.addView(shade, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
         View edge = new View(this);
         edge.setBackgroundColor(Ui.BG);
         hero.addView(edge, new FrameLayout.LayoutParams(Ui.MATCH, Ui.dp(3), Gravity.BOTTOM));
         if (wide) {
             View side = new View(this);
-            side.setBackground(Ui.fade(GradientDrawable.Orientation.LEFT_RIGHT, 0xF207080D, 0x9907080D, 0x0007080D));
+            side.setBackground(Ui.fade(GradientDrawable.Orientation.LEFT_RIGHT, Ui.bgA(0xF2), Ui.bgA(0x99), Ui.bgA(0x00)));
             hero.addView(side, new FrameLayout.LayoutParams(Math.round(Ui.screenW(this) * 0.62f), Ui.MATCH));
         }
         LinearLayout top = Ui.row(this);
@@ -351,12 +410,12 @@ public class MainActivity extends Activity {
         logo.setLetterSpacing(0.18f);
         top.addView(logo, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
         LinearLayout seg = Ui.row(this);
-        seg.setBackground(Ui.round(0x66000000, 99));
+        seg.setBackground(Ui.round(Ui.LIGHT ? 0xB3FFFFFF : 0x66000000, 99));
         seg.setPadding(Ui.dp(3), Ui.dp(3), Ui.dp(3), Ui.dp(3));
         seg.addView(segment("Anime", !homeManga, v -> setHomeManga(false)));
         seg.addView(segment("Manga", homeManga, v -> setHomeManga(true)));
         top.addView(seg, Ui.lp(Ui.WRAP, Ui.WRAP, 0, 0, Ui.dp(8), 0));
-        ImageView music = Ui.iconButton(this, R.drawable.ic_music, Ui.TEXT, 0x55000000, v -> startActivity(new Intent(this, MusicActivity.class)));
+        ImageView music = Ui.iconButton(this, R.drawable.ic_music, Ui.TEXT, Ui.LIGHT ? 0xB3FFFFFF : 0x55000000, v -> startActivity(new Intent(this, MusicActivity.class)));
         music.setContentDescription("Music");
         top.addView(music, Ui.lp(Ui.dp(42), Ui.dp(42), 0, 0, Ui.dp(8), 0));
         TextView live = Ui.text(this, "● LIVE", 12, Color.WHITE, true);
@@ -367,7 +426,7 @@ public class MainActivity extends Activity {
         live.setContentDescription("Rakumi Live");
         live.setOnClickListener(v -> startActivity(new Intent(this, LiveActivity.class)));
         top.addView(live, Ui.lp(Ui.WRAP, Ui.dp(42), 0, 0, Ui.dp(8), 0));
-        top.addView(Ui.iconButton(this, R.drawable.ic_search, Ui.TEXT, 0x55000000, v -> show(1)), Ui.lp(Ui.dp(42), Ui.dp(42)));
+        top.addView(Ui.iconButton(this, R.drawable.ic_search, Ui.TEXT, Ui.LIGHT ? 0xB3FFFFFF : 0x55000000, v -> show(1)), Ui.lp(Ui.dp(42), Ui.dp(42)));
         hero.addView(top, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.TOP));
         LinearLayout info = Ui.col(this);
         info.setPadding(Ui.dp(20), 0, Ui.dp(20), Ui.dp(wide ? 22 : 8));
@@ -393,7 +452,7 @@ public class MainActivity extends Activity {
         TextView title = Ui.heading(this, pick.title, wide ? 26 : 28);
         title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setShadowLayer(Ui.dp(8), 0, 0, 0x99000000);
+        if (!Ui.LIGHT) title.setShadowLayer(Ui.dp(8), 0, 0, 0x99000000);
         info.addView(title, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(6), 0, 0));
         String meta = pick.meta() + (pick.genres.isEmpty() ? "" : " · " + TextUtils.join(", ", pick.genres.subList(0, Math.min(3, pick.genres.size()))));
         TextView mt = Ui.text(this, meta, 13, Ui.MUTED, false);
@@ -601,6 +660,27 @@ public class MainActivity extends Activity {
         LinearLayout col = page(16);
         col.setPadding(Ui.dp(16), Ui.dp(14), Ui.dp(16), Ui.dp(32));
         col.addView(Ui.heading(this, "Settings", 28), Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(2), Ui.dp(6), 0, Ui.dp(8)));
+        LinearLayout acct = section(col, "Account");
+        if (Account.signedIn()) {
+            org.json.JSONObject me = Account.me();
+            acct.addView(Ui.text(this, "Signed in as " + Account.name(), 16, Ui.TEXT, true));
+            acct.addView(Ui.text(this, "Friend code " + me.optString("code") + " · chats, groups, playlists, your profile and the forum are in Social.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(4), 0, Ui.dp(12)));
+            LinearLayout ar = Ui.row(this);
+            ar.addView(Ui.button(this, R.drawable.ic_chat, "Chats", true, v -> SocialActivity.open(this, "chats.html")), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+            ar.addView(Ui.gap(this, 10));
+            ar.addView(Ui.button(this, R.drawable.ic_person, "My profile", false, v -> SocialActivity.open(this, "profile.html")), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+            acct.addView(ar);
+            acct.addView(Ui.button(this, "Sign out", false, v -> new android.app.AlertDialog.Builder(this).setMessage("Sign out of Rakumi on this device?")
+                    .setPositiveButton("Sign out", (d, w) -> Account.signOut(() -> { android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.WebStorage.getInstance().deleteAllData(); pages[3] = null; shown = -1; show(3); }))
+                    .setNegativeButton("Cancel", null).show()), Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(10), 0, 0));
+        } else {
+            acct.addView(Ui.text(this, "Sign in to chat with friends and groups, send episodes at the exact moment, make playlists, customise your profile and post in the forum.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, Ui.dp(12)));
+            acct.addView(Ui.button(this, R.drawable.ic_person, "Sign in with Google or email", true, v -> Account.signIn(this)), Ui.lp(Ui.MATCH, Ui.WRAP));
+            acct.addView(Ui.text(this, "Opens rakumi.net in your browser, then brings you back here.", 12, Ui.FAINT, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(8), 0, 0));
+        }
+        LinearLayout lookT = section(col, "Theme");
+        lookT.addView(Ui.text(this, "Light or dark, presets, colours and anime wallpapers. Show your theme on your profile too.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, Ui.dp(12)));
+        lookT.addView(Ui.button(this, R.drawable.ic_palette, "Open the Theme studio", true, v -> startActivity(new Intent(this, ThemeActivity.class))), Ui.lp(Ui.MATCH, Ui.WRAP));
         LinearLayout play = section(col, "Watching");
         option(play, "Audio", "Which language episodes start in.", new String[]{"Japanese (subtitles)", "English (dub)"},
                 "en".equals(Prefs.audio()) ? 1 : 0, i -> Prefs.audio(i == 1 ? "en" : "ja"));
@@ -639,6 +719,8 @@ public class MainActivity extends Activity {
         about.addView(Ui.text(this, "The app checks for new versions by itself and offers to install them.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(4), 0, Ui.dp(12)));
         LinearLayout ab = Ui.row(this);
         ab.addView(Ui.button(this, R.drawable.ic_download, "Check for updates", true, v -> Updates.check(this, true)));
+        ab.addView(Ui.gap(this, 10));
+        ab.addView(Ui.button(this, "What's new", false, v -> SocialActivity.open(this, "whatsnew.html")));
         about.addView(ab);
         TextView site = Ui.button(this, "Open the Rakumi website", false, v -> {
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Net.SITE))); } catch (Exception e) { Ui.toast(this, "No browser on this device."); }

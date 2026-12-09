@@ -43,6 +43,18 @@
                 <data android:scheme="https" android:host="rakumi.kalpafernando342.workers.dev" />
             </intent-filter>
         </activity>
+        <activity android:name=".SocialActivity" android:exported="false" android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ThemeActivity" android:exported="false" />
+        <!-- Back from signing in on the website (rakumi://signed-in). -->
+        <activity android:name=".AuthActivity" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="rakumi" android:host="signed-in" />
+            </intent-filter>
+        </activity>
         <activity android:name=".DetailsActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode" />
         <activity android:name=".MusicActivity" android:exported="false"

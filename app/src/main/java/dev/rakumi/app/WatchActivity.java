@@ -36,6 +36,9 @@ public class WatchActivity extends Activity {
 
     Media m;
     int ep;
+    /** A moment to start at (seconds), from a shared link; and where the video is now. */
+    int jumpTo;
+    double nowSec;
     String server;
     final Set<String> tried = new HashSet<>();
     boolean alive, marked, logged;
@@ -71,7 +74,9 @@ public class WatchActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Music.playing()) Music.toggle();   // an episode and a song at once is no fun
         ep = Math.max(1, getIntent().getIntExtra("ep", 1));
-        server = Prefs.server();
+        jumpTo = Math.max(0, getIntent().getIntExtra("t", 0));
+        // A shared moment starts on Vidrift, the player that can jump to a moment.
+        server = jumpTo > 0 ? "vidrift" : Prefs.server();
 
         root = new FrameLayout(this);
         root.setBackgroundColor(Ui.BG);
@@ -102,6 +107,7 @@ public class WatchActivity extends Activity {
         ((LinearLayout.LayoutParams) nextBtn.getLayoutParams()).setMargins(Ui.dp(10), 0, 0, 0);
         info.addView(nav, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(16), 0, 0));
         info.addView(Ui.button(this, R.drawable.ic_info, "Episodes and details", false, v -> finish()), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
+        info.addView(Ui.button(this, R.drawable.ic_send, "Send to a friend", false, v -> send()), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
         info.addView(Ui.text(this, "Tip: turn your phone sideways for full screen.", 12, Ui.FAINT, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(12), 0, 0));
 
         // Server and audio: two dropdowns side by side, like on the website.
@@ -259,8 +265,8 @@ public class WatchActivity extends Activity {
         paint();
 
         JSONObject w = Store.watching(m.id);
-        int start = 0;
-        if (w != null && w.optInt("ep") == ep) {
+        int start = jumpTo;
+        if (start == 0 && w != null && w.optInt("ep") == ep) {
             double t = w.optDouble("time", 0), d = w.optDouble("dur", 0);
             if (t > 10 && (d <= 0 || t / d < 0.92)) start = (int) t;
         }
@@ -274,6 +280,7 @@ public class WatchActivity extends Activity {
                 + "addEventListener('message',function(e){if(e.source!==f.contentWindow)return;try{var d=e.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(x){return}}"
                 + "if(d&&typeof d==='object'&&typeof d.type==='string')RakumiPlayer.msg(JSON.stringify({type:d.type,currentTime:d.currentTime,duration:d.duration,anilist:d.anilist||null}))}catch(x){}});"
                 + (isControl() ? "f.addEventListener('load',function(){f.contentWindow.postMessage({type:'vidrift:get-state'},'*')});" : "")
+                + "function seek(t){try{f.contentWindow.postMessage({type:'vidrift:resume',currentTime:t},'*')}catch(x){}}"
                 + "</script></body></html>";
         web.loadDataWithBaseURL(Net.SITE + "/watch", html, "text/html", "utf-8", null);
     }
@@ -295,8 +302,20 @@ public class WatchActivity extends Activity {
     void go(int n) {
         if (n < 1 || n > total()) return;
         ep = n;
+        jumpTo = 0; nowSec = 0;
         load(false);
         below.scrollTo(0, 0);
+    }
+
+    static String clock(int sec) { return sec >= 3600 ? String.format(java.util.Locale.US, "%d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60) : String.format(java.util.Locale.US, "%d:%02d", sec / 60, sec % 60); }
+
+    /** Shares this episode, at the moment you're at, with a friend or a group (in Chats). */
+    void send() {
+        try {
+            JSONObject it = new JSONObject().put("k", "anime").put("i", m.id).put("t", m.title).put("c", m.cover).put("e", String.valueOf(ep));
+            if (nowSec > 5) it.put("ts", (int) nowSec);
+            SocialActivity.open(this, "chats.html#send/" + SocialActivity.b64url(it.toString()));
+        } catch (Exception ignored) {}
     }
 
     void markWatched() {
@@ -311,6 +330,7 @@ public class WatchActivity extends Activity {
         if (logged) return;
         logged = true;
         Store.addHistory(m, "Episode " + ep);
+        Account.status(m, "anime", String.valueOf(ep));
         JSONObject t = Store.track("anime", m.id);
         if (t == null || "planning".equals(t.optString("status"))) Store.setStatus(m, "current");
         if (!isControl()) Store.saveWatching(m, ep, 0, 0);
@@ -342,6 +362,9 @@ public class WatchActivity extends Activity {
         }
         if ("vidrift:unpaused".equals(type) || "vidrift:progress".equals(type)) firstPlay();
         double cur = d.optDouble("currentTime", -1), dur = d.optDouble("duration", 0);
+        if (cur >= 0) nowSec = cur;
+        // A shared moment: once the main player is playing, jump there (other servers took it in their address).
+        if (jumpTo > 0 && isControl() && "vidrift:progress".equals(type)) { web.evaluateJavascript("seek(" + jumpTo + ")", null); Ui.toast(this, "Jumped to " + clock(jumpTo)); jumpTo = 0; }
         if (("vidrift:progress".equals(type) || "vidrift:paused".equals(type)) && dur > 0 && cur >= 0) {
             long now = System.currentTimeMillis();
             if (!"vidrift:progress".equals(type) || now - lastSave > 5000) {

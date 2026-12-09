@@ -218,6 +218,7 @@ public class ReaderActivity extends Activity {
         Store.chapterFinished(media.id, c.chapter);
         try { int n = (int) Math.floor(Double.parseDouble(c.chapter)); if (n > 0) Store.progress(media, n); } catch (Exception ignored) {}
         Store.addHistory(media, "Chapter " + c.chapter);
+        Account.status(media, "manga", c.chapter);
         Ui.toast(this, Ui.chapterLabel(c.chapter) + " finished ✓");
     }
 
