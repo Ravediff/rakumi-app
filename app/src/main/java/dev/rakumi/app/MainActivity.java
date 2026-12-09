@@ -226,7 +226,56 @@ public class MainActivity extends Activity {
     View latestView(List<Api.Update> list) {
         List<Media> ms = new ArrayList<>(); List<String> bs = new ArrayList<>();
         for (Api.Update u : list) { ms.add(u.m); bs.add("CH " + u.chapter + (u.at > 0 ? " · " + Ui.ago(u.at) : "")); }
-        return Ui.shelf(this, "Recently updated", ms, bs);
+        return Ui.shelf(this, "Recently updated", ms, bs, () -> allUpdates(list));
+    }
+
+    /** Every recently updated chapter, newest first, as a full-screen list. */
+    void allUpdates(List<Api.Update> list) {
+        android.app.Dialog d = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        LinearLayout col = Ui.col(this);
+        col.setBackgroundColor(Ui.BG);
+        LinearLayout top = Ui.row(this);
+        top.setPadding(Ui.dp(8), Ui.dp(28), Ui.dp(16), Ui.dp(8));
+        top.addView(Ui.iconButton(this, R.drawable.ic_back, Ui.TEXT, 0, v -> d.dismiss()), Ui.lp(Ui.dp(44), Ui.dp(44)));
+        LinearLayout titles = Ui.col(this);
+        titles.addView(Ui.heading(this, "Recently updated", 22));
+        titles.addView(Ui.text(this, list.size() + " new chapters · from WeebCentral", 12, Ui.FAINT, false));
+        top.addView(titles, Ui.lp(0, Ui.WRAP, Ui.dp(8), 0, 0, 0));
+        ((LinearLayout.LayoutParams) titles.getLayoutParams()).weight = 1;
+        col.addView(top);
+        ScrollView sc = new ScrollView(this);
+        sc.setVerticalScrollBarEnabled(false);
+        LinearLayout rows = Ui.col(this);
+        rows.setPadding(Ui.dp(10), Ui.dp(4), Ui.dp(10), Ui.dp(24));
+        for (Api.Update u : list) {
+            LinearLayout r = Ui.row(this);
+            r.setPadding(Ui.dp(8), Ui.dp(8), Ui.dp(8), Ui.dp(8));
+            r.setFocusable(true); r.setClickable(true);
+            r.setBackground(Ui.round(0, 14));
+            r.setOnFocusChangeListener((v, f) -> v.setBackground(Ui.round(f ? Ui.SURFACE2 : 0, 14)));
+            r.setOnClickListener(v -> { d.dismiss(); Ui.openDetails(this, u.m); });
+            ImageView img = new ImageView(this);
+            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            img.setBackground(Ui.round(Ui.SURFACE, 8));
+            img.setClipToOutline(true);
+            Images.load(img, u.m.cover, Ui.dp(60));
+            r.addView(img, Ui.lp(Ui.dp(60), Ui.dp(86)));
+            LinearLayout info = Ui.col(this);
+            TextView t = Ui.text(this, u.m.title, 15, Ui.TEXT, true);
+            t.setMaxLines(2); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            info.addView(t);
+            TextView ch = Ui.text(this, "Chapter " + u.chapter, 13, Ui.ACCENT, true);
+            info.addView(ch, Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(4), 0, 0));
+            info.addView(Ui.text(this, (u.at > 0 ? Ui.ago(u.at) + " ago · " : "") + u.m.kindLabel(), 12, Ui.FAINT, false));
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(0, Ui.WRAP, 1);
+            ip.setMargins(Ui.dp(14), 0, 0, 0);
+            r.addView(info, ip);
+            rows.addView(r, Ui.lp(Ui.MATCH, Ui.WRAP));
+        }
+        sc.addView(rows);
+        col.addView(sc, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
+        d.setContentView(col);
+        d.show();
     }
 
     View home() {
@@ -253,8 +302,8 @@ public class MainActivity extends Activity {
                 shelf("Movies", Api.vars("ANIME", "POPULARITY_DESC").put("format", "MOVIE"), false);
                 shelf("All-time popular anime", Api.vars("ANIME", "POPULARITY_DESC"), false);
             } else {
-                shelf("Trending manga", Api.vars("MANGA", "TRENDING_DESC"), true);
                 latestShelf();
+                shelf("Trending manga", Api.vars("MANGA", "TRENDING_DESC"), true);
                 shelf("Popular manga", Api.vars("MANGA", "POPULARITY_DESC").put("country", "JP"), false);
                 shelf("Popular manhwa", Api.vars("MANGA", "POPULARITY_DESC").put("country", "KR"), false);
                 shelf("Popular manhua", Api.vars("MANGA", "POPULARITY_DESC").put("country", "CN"), false);
@@ -375,7 +424,7 @@ public class MainActivity extends Activity {
         if (!homeManga) for (JSONObject o : Store.continueWatching()) { if (w.size() >= 15) break; w.add(Media.fromSlim(o)); wb.add("EP " + o.optInt("ep")); }
         if (!w.isEmpty()) continueBox.addView(Ui.shelf(this, "Continue watching", w, wb));
         List<Media> r = new ArrayList<>(); List<String> rb = new ArrayList<>();
-        if (homeManga) for (JSONObject o : Store.continueReading()) { if (r.size() >= 15) break; r.add(Media.fromSlim(o)); rb.add("CH " + o.optString("chapter")); }
+        if (homeManga) for (JSONObject o : Store.continueReading()) { if (r.size() >= 15) break; r.add(Media.fromSlim(o)); String ch = o.optString("chapter"); rb.add(ch.isEmpty() ? "READING" : "CH " + ch); }
         if (!r.isEmpty()) continueBox.addView(Ui.shelf(this, "Continue reading", r, rb));
     }
 

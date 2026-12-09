@@ -343,10 +343,25 @@ public final class Ui {
     }
 
     /** A titled, horizontally scrolling row of cards. */
-    public static View shelf(Activity a, String title, List<Media> items, List<String> badges) {
+    public static View shelf(Activity a, String title, List<Media> items, List<String> badges) { return shelf(a, title, items, badges, null); }
+
+    /** A row of covers. With `all`, the heading gets a "See all" link. */
+    public static View shelf(Activity a, String title, List<Media> items, List<String> badges, Runnable all) {
         LinearLayout wrap = col(a);
         TextView h = heading(a, title, 19);
-        wrap.addView(h, lp(MATCH, WRAP, dp(18), dp(22), dp(16), dp(10)));
+        if (all == null) wrap.addView(h, lp(MATCH, WRAP, dp(18), dp(22), dp(16), dp(10)));
+        else {
+            LinearLayout head = row(a);
+            head.addView(h, new LinearLayout.LayoutParams(0, WRAP, 1));
+            TextView more = text(a, "See all", 14, ACCENT, true);
+            more.setPadding(dp(12), dp(8), dp(12), dp(8));
+            more.setFocusable(true); more.setClickable(true);
+            more.setBackground(round(0, 18));
+            more.setOnFocusChangeListener((v, f) -> v.setBackground(round(f ? SURFACE2 : 0, 18)));
+            more.setOnClickListener(v -> all.run());
+            head.addView(more);
+            wrap.addView(head, lp(MATCH, WRAP, dp(18), dp(16), dp(6), dp(4)));
+        }
         HorizontalScrollView sc = new HorizontalScrollView(a);
         sc.setHorizontalScrollBarEnabled(false);
         sc.setClipToPadding(false);
