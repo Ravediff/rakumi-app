@@ -1,5 +1,23 @@
 # Patch notes
 
+## v1.4 — 9 December 2026
+
+Anime music, more to read, and an Anime / Manga switch on Home.
+
+### The app
+- **Music:** a new music screen (the note button on Home) for anime openings and endings, from AnimeThemes.moe. Playlists for this season, trending, all-time hits, top rated and the shows on your list, plus search, Liked songs and Recently played. A player bar follows you around the app, and the full player has seek, shuffle, repeat and the creditless video.
+- **Openings & endings** on every anime page that has them.
+- **Anime / Manga switch on Home:** the manga side has recently updated chapters, popular manga, manhwa and manhua, and light novels.
+- **More to read:** when a title isn't on WeebCentral, chapters now come from WebtoonClub. **Light novels** come from NovelBuddy and open in a text reader with four text sizes.
+- **Player:** servers have names now (Server 1 · Tide, Coral, Pearl, Reef, Lagoon, Harbor), picked from a dropdown, and there's an Audio dropdown for Japanese with subtitles or the English dub.
+- Covers say what they are: Manga, Manhwa, Manhua, Light Novel or One-shot.
+- Screens slide in and out smoothly.
+
+### On the website
+- **Music** page, laid out like a music app: home with your playlists, playlist pages, search, artists, Liked songs, a queue, and a player bar with seek, volume, shuffle and repeat. Anime pages have a Music section.
+- WebtoonClub and NovelBuddy reading, with a text reader for light novels.
+- The app download page moved to [rakumi.net/app](https://rakumi.net/app/).
+
 ## v1.3 — 8 December 2026
 
 - **Rakumi has its own address: [rakumi.net](https://rakumi.net).** The app now uses it, and rakumi.net links open in the app.

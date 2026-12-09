@@ -103,6 +103,21 @@ public final class Net {
         } finally { c.disconnect(); }
     }
 
+    /** POST a GraphQL query to another public API (AnimeThemes); returns "data". */
+    public static JSONObject graphql(String url, String query, JSONObject vars) throws Exception {
+        HttpURLConnection c = open(url);
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setRequestProperty("Accept", "application/json");
+        JSONObject req = new JSONObject().put("query", query).put("variables", vars);
+        try (OutputStream o = c.getOutputStream()) { o.write(req.toString().getBytes(StandardCharsets.UTF_8)); }
+        try (InputStream in = body(c)) {
+            JSONObject res = new JSONObject(new String(read(in), StandardCharsets.UTF_8));
+            return res.optJSONObject("data") == null ? new JSONObject() : res.getJSONObject("data");
+        } finally { c.disconnect(); }
+    }
+
     public static String enc(String s) {
         try { return URLEncoder.encode(s, "UTF-8"); } catch (Exception e) { return s; }
     }

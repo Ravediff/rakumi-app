@@ -192,6 +192,42 @@ public class MainActivity extends Activity {
     // ---------- Home ----------
     LinearLayout homeList, continueBox;
     FrameLayout hero;
+    static boolean homeManga = false;
+    static List<Api.Update> LATEST;
+
+    void setHomeManga(boolean m) {
+        if (homeManga == m) return;
+        homeManga = m;
+        pages[0] = null; shown = -1; show(0);
+    }
+
+    /** Newest chapters on WeebCentral, matched to AniList: tap opens the manga page. */
+    void latestShelf() {
+        FrameLayout slot = new FrameLayout(this);
+        homeList.addView(slot, Ui.lp(Ui.MATCH, Ui.WRAP));
+        fillLatest(slot);
+    }
+
+    void fillLatest(FrameLayout slot) {
+        slot.removeAllViews();
+        if (LATEST != null) { if (!LATEST.isEmpty()) slot.addView(latestView(LATEST)); return; }
+        ProgressBar pb = new ProgressBar(this);
+        pb.setIndeterminateTintList(ColorStateList.valueOf(Ui.ACCENT));
+        slot.addView(pb, new FrameLayout.LayoutParams(Ui.dp(28), Ui.dp(28), Gravity.CENTER));
+        slot.setMinimumHeight(Ui.dp(80));
+        Net.bg(Api::latestManga, list -> {
+            LATEST = list;
+            slot.removeAllViews();
+            slot.setMinimumHeight(0);
+            if (!list.isEmpty()) slot.addView(latestView(list));
+        }, e -> { slot.removeAllViews(); slot.addView(Ui.retry(this, "Recently updated didn't load.", () -> fillLatest(slot))); });
+    }
+
+    View latestView(List<Api.Update> list) {
+        List<Media> ms = new ArrayList<>(); List<String> bs = new ArrayList<>();
+        for (Api.Update u : list) { ms.add(u.m); bs.add("CH " + u.chapter + (u.at > 0 ? " · " + Ui.ago(u.at) : "")); }
+        return Ui.shelf(this, "Recently updated", ms, bs);
+    }
 
     View home() {
         ScrollView sc = new ScrollView(this);
@@ -209,12 +245,22 @@ public class MainActivity extends Activity {
             Calendar c = Calendar.getInstance();
             int mo = c.get(Calendar.MONTH);
             String season = mo < 3 ? "WINTER" : mo < 6 ? "SPRING" : mo < 9 ? "SUMMER" : "FALL";
-            shelf("Trending anime", Api.vars("ANIME", "TRENDING_DESC"), true);
-            shelf("Popular this season", Api.vars("ANIME", "POPULARITY_DESC").put("season", season).put("year", c.get(Calendar.YEAR)), false);
-            shelf("Trending manga", Api.vars("MANGA", "TRENDING_DESC"), false);
-            shelf("New chapters coming", Api.vars("MANGA", "POPULARITY_DESC").put("status", "RELEASING"), false);
-            shelf("Top rated anime", Api.vars("ANIME", "SCORE_DESC"), false);
-            shelf("All-time popular manga", Api.vars("MANGA", "POPULARITY_DESC"), false);
+            if (!homeManga) {
+                shelf("Trending anime", Api.vars("ANIME", "TRENDING_DESC"), true);
+                shelf("Popular this season", Api.vars("ANIME", "POPULARITY_DESC").put("season", season).put("year", c.get(Calendar.YEAR)), false);
+                shelf("Airing now", Api.vars("ANIME", "POPULARITY_DESC").put("status", "RELEASING"), false);
+                shelf("Top rated anime", Api.vars("ANIME", "SCORE_DESC"), false);
+                shelf("Movies", Api.vars("ANIME", "POPULARITY_DESC").put("format", "MOVIE"), false);
+                shelf("All-time popular anime", Api.vars("ANIME", "POPULARITY_DESC"), false);
+            } else {
+                shelf("Trending manga", Api.vars("MANGA", "TRENDING_DESC"), true);
+                latestShelf();
+                shelf("Popular manga", Api.vars("MANGA", "POPULARITY_DESC").put("country", "JP"), false);
+                shelf("Popular manhwa", Api.vars("MANGA", "POPULARITY_DESC").put("country", "KR"), false);
+                shelf("Popular manhua", Api.vars("MANGA", "POPULARITY_DESC").put("country", "CN"), false);
+                shelf("Light novels", Api.vars("MANGA", "POPULARITY_DESC").put("format", "NOVEL"), false);
+                shelf("Top rated manga", Api.vars("MANGA", "SCORE_DESC"), false);
+            }
         } catch (Exception ignored) {}
         sc.addView(homeList);
         return sc;
@@ -247,12 +293,21 @@ public class MainActivity extends Activity {
         TextView logo = Ui.text(this, "RAKUMI", 22, Ui.TEXT, true);
         logo.setLetterSpacing(0.18f);
         top.addView(logo, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        LinearLayout seg = Ui.row(this);
+        seg.setBackground(Ui.round(0x66000000, 99));
+        seg.setPadding(Ui.dp(3), Ui.dp(3), Ui.dp(3), Ui.dp(3));
+        seg.addView(segment("Anime", !homeManga, v -> setHomeManga(false)));
+        seg.addView(segment("Manga", homeManga, v -> setHomeManga(true)));
+        top.addView(seg, Ui.lp(Ui.WRAP, Ui.WRAP, 0, 0, Ui.dp(8), 0));
+        ImageView music = Ui.iconButton(this, R.drawable.ic_music, Ui.TEXT, 0x55000000, v -> startActivity(new Intent(this, MusicActivity.class)));
+        music.setContentDescription("Music");
+        top.addView(music, Ui.lp(Ui.dp(42), Ui.dp(42), 0, 0, Ui.dp(8), 0));
         top.addView(Ui.iconButton(this, R.drawable.ic_search, Ui.TEXT, 0x55000000, v -> show(1)), Ui.lp(Ui.dp(42), Ui.dp(42)));
         hero.addView(top, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.TOP));
         LinearLayout info = Ui.col(this);
         info.setPadding(Ui.dp(20), 0, Ui.dp(20), Ui.dp(wide ? 22 : 8));
         hero.addView(info, new FrameLayout.LayoutParams(wide ? Math.round(Ui.screenW(this) * 0.5f) : Ui.MATCH, Ui.WRAP, Gravity.BOTTOM | Gravity.START));
-        List<Media> cached = SHELVES.get("Trending anime");
+        List<Media> cached = SHELVES.get(homeManga ? "Trending manga" : "Trending anime");
         if (cached != null) fillHero(cached);
     }
 
@@ -267,7 +322,7 @@ public class MainActivity extends Activity {
         Images.load(img, wide && !pick.banner.isEmpty() ? pick.banner : pick.cover, Ui.screenW(this));
         LinearLayout info = (LinearLayout) hero.getChildAt(hero.getChildCount() - 1);
         info.removeAllViews();
-        TextView tag = Ui.text(this, "#1 TRENDING " + (pick.manga ? "MANGA" : "ANIME"), 11, Ui.ACCENT, true);
+        TextView tag = Ui.text(this, "#1 TRENDING " + (pick.manga ? pick.kindLabel().toUpperCase() : "ANIME"), 11, Ui.ACCENT, true);
         tag.setLetterSpacing(0.12f);
         info.addView(tag);
         TextView title = Ui.heading(this, pick.title, wide ? 26 : 28);
@@ -317,10 +372,10 @@ public class MainActivity extends Activity {
         if (continueBox == null) return;
         continueBox.removeAllViews();
         List<Media> w = new ArrayList<>(); List<String> wb = new ArrayList<>();
-        for (JSONObject o : Store.continueWatching()) { if (w.size() >= 15) break; w.add(Media.fromSlim(o)); wb.add("EP " + o.optInt("ep")); }
+        if (!homeManga) for (JSONObject o : Store.continueWatching()) { if (w.size() >= 15) break; w.add(Media.fromSlim(o)); wb.add("EP " + o.optInt("ep")); }
         if (!w.isEmpty()) continueBox.addView(Ui.shelf(this, "Continue watching", w, wb));
         List<Media> r = new ArrayList<>(); List<String> rb = new ArrayList<>();
-        for (JSONObject o : Store.continueReading()) { if (r.size() >= 15) break; r.add(Media.fromSlim(o)); rb.add("CH " + o.optString("chapter")); }
+        if (homeManga) for (JSONObject o : Store.continueReading()) { if (r.size() >= 15) break; r.add(Media.fromSlim(o)); rb.add("CH " + o.optString("chapter")); }
         if (!r.isEmpty()) continueBox.addView(Ui.shelf(this, "Continue reading", r, rb));
     }
 
@@ -486,7 +541,7 @@ public class MainActivity extends Activity {
                 "en".equals(Prefs.audio()) ? 1 : 0, i -> Prefs.audio(i == 1 ? "en" : "ja"));
         String[] names = new String[Servers.ORDER.length];
         int cur = 0;
-        for (int i = 0; i < names.length; i++) { names[i] = Servers.name(Servers.ORDER[i]); if (Servers.ORDER[i].equals(Prefs.server())) cur = i; }
+        for (int i = 0; i < names.length; i++) { names[i] = Servers.label(Servers.ORDER[i]); if (Servers.ORDER[i].equals(Prefs.server())) cur = i; }
         option(play, "First video server", "Where episodes start.", names, cur, i -> Prefs.server(Servers.ORDER[i]));
         option(play, "Switch servers automatically", "If a server doesn't load, try the next one.", new String[]{"On", "Off"},
                 Prefs.autoFailover() ? 0 : 1, i -> Prefs.autoFailover(i == 0));

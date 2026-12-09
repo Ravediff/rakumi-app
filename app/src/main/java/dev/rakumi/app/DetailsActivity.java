@@ -45,7 +45,7 @@ public class DetailsActivity extends Activity {
     int id;
     boolean manga, chaptersLoading;
     Media m;
-    String sid;
+    String src = Api.WC, sid;
     List<Api.Chapter> chapters = new ArrayList<>();
     final List<Object> rows = new ArrayList<>();   // Integer episode numbers or Api.Chapter (newest first)
     String filter = "";
@@ -116,7 +116,7 @@ public class DetailsActivity extends Activity {
             buildListHead(listHead);
             list.addHeaderView(listHead, null, false);
             list.setAdapter(adapter);
-            list.setPadding(0, 0, 0, Ui.dp(16));
+            list.setPadding(0, 0, 0, Ui.dp(96));   // room for the music player bar
             Ui.pad(list, true, false, true, true);
             root.addView(list, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
         } else {
@@ -142,6 +142,7 @@ public class DetailsActivity extends Activity {
         View scrim = Ui.statusScrim(this);
         scrim.setAlpha(0);
         root.addView(scrim);
+        root.addView(MusicActivity.playerBar(this), new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM));
         float[] fade = {0, 0};
         Runnable paint = () -> scrim.setAlpha(Math.max(fade[0], fade[1]));
         list.setOnScrollListener(new AbsListView.OnScrollListener() {
@@ -266,6 +267,21 @@ public class DetailsActivity extends Activity {
         }
         into.addView(second);
 
+        if (!manga) {
+            // The show's openings and endings (AnimeThemes.moe); the button appears once we know it has some.
+            TextView songs = Ui.button(this, R.drawable.ic_music, "Openings & endings", false, v ->
+                    startActivity(new Intent(this, MusicActivity.class).putExtra("al", m.id).putExtra("show", m.title).putExtra("cover", m.cover)));
+            songs.setVisibility(View.GONE);
+            into.addView(songs, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(18), Ui.dp(10), Ui.dp(18), 0));
+            Net.bg(() -> Api.themes(m.id), t -> {
+                if (t.isEmpty()) return;
+                songs.setText("Openings & endings · " + t.size());
+                songs.setVisibility(View.VISIBLE);
+                songs.setAlpha(0f);
+                songs.animate().alpha(1f).setDuration(250).start();
+            }, e -> {});
+        }
+
         String about = m.description.isEmpty() ? "No description yet." : Html.fromHtml(m.description, Html.FROM_HTML_MODE_LEGACY).toString().trim();
         TextView desc = Ui.text(this, about, 14, Ui.MUTED, false);
         desc.setLineSpacing(Ui.dp(3), 1f);
@@ -344,7 +360,7 @@ public class DetailsActivity extends Activity {
         if (!manga) { watch(nextEpisode()); return; }
         if (chapters.isEmpty()) return;
         JSONObject r = Store.reading(m.id);
-        String cid = r != null ? r.optString("chapterId") : chapters.get(0).id;
+        String cid = r != null && src.equals(r.optString("src", Api.WC)) ? r.optString("chapterId") : chapters.get(0).id;
         read(cid);
     }
 
@@ -355,7 +371,7 @@ public class DetailsActivity extends Activity {
 
     void read(String cid) {
         ReaderActivity.media = m;
-        startActivity(new Intent(this, ReaderActivity.class).putExtra("sid", sid).putExtra("cid", cid));
+        startActivity(new Intent(this, ReaderActivity.class).putExtra("src", src).putExtra("sid", sid).putExtra("cid", cid));
     }
 
     void pickStatus() {
@@ -373,18 +389,33 @@ public class DetailsActivity extends Activity {
 
     void loadChapters() {
         chaptersLoading = true;
+        // Light novels come from NovelBuddy; manga, manhwa and manhua from WeebCentral, then WebtoonClub.
+        // The source you last read from goes first, so "Continue" lands on the same chapter.
+        List<String> order = new ArrayList<>();
+        JSONObject last = Store.reading(m.id);
+        if ("NOVEL".equals(m.format)) order.add(Api.NB);
+        else {
+            String was = last == null ? "" : last.optString("src", Api.WC);
+            if (Api.WT.equals(was)) order.add(Api.WT);
+            order.add(Api.WC);
+            if (!order.contains(Api.WT)) order.add(Api.WT);
+        }
         Net.bg(() -> {
-            String s = Api.findSeries(m);
-            if (s == null) return null;
-            List<Api.Chapter> c = Api.chapters(s);
-            CHAPTERS.put(s, c);
-            sid = s;
-            return c;
+            for (String k : order) {
+                String s = Api.findSeries(k, m);
+                if (s == null) continue;
+                List<Api.Chapter> c = Api.chapters(k, s);
+                if (c.isEmpty()) continue;
+                CHAPTERS.put(k + ":" + s, c);
+                src = k; sid = s;
+                return c;
+            }
+            return null;
         }, c -> {
             chaptersLoading = false;
             if (c == null || c.isEmpty()) { listNote.setText("No chapters to read in the app for this title yet."); return; }
             chapters = c;
-            listNote.setText(c.size() + " chapters");
+            listNote.setText(c.size() + " chapters · from " + Api.sourceName(src));
             fillRows();
             paintActions();
         }, e -> {

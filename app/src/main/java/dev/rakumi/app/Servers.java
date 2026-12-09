@@ -8,13 +8,27 @@ public final class Servers {
 
     public static String name(String k) {
         switch (k) {
-            case "animo": return "4Animo";
-            case "vidrift": return "VidRift";
-            case "megaplay": return "MegaPlay";
-            case "aniembed": return "AniEmbed";
-            case "vidnest": return "VidNest";
-            case "anilink": return "AniLink";
+            case "animo": return "Tide";
+            case "vidrift": return "Coral";
+            case "megaplay": return "Pearl";
+            case "aniembed": return "Reef";
+            case "vidnest": return "Lagoon";
+            case "anilink": return "Harbor";
             default: return k;
+        }
+    }
+
+    /** "Server 2 · Coral" — the number is the order the app tries them in, like on the website. */
+    public static String label(String k) {
+        for (int i = 0; i < ORDER.length; i++) if (ORDER[i].equals(k)) return "Server " + (i + 1) + " · " + name(k);
+        return name(k);
+    }
+
+    public static String note(String k) {
+        switch (k) {
+            case "animo": return "Tried first";
+            case "vidrift": return "Saves your spot";
+            default: return "Backup";
         }
     }
 

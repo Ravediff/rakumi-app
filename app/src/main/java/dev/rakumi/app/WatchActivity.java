@@ -69,6 +69,7 @@ public class WatchActivity extends Activity {
         m = media;
         if (m == null) { finish(); return; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Music.playing()) Music.toggle();   // an episode and a song at once is no fun
         ep = Math.max(1, getIntent().getIntExtra("ep", 1));
         server = Prefs.server();
 
@@ -103,19 +104,13 @@ public class WatchActivity extends Activity {
         info.addView(Ui.button(this, R.drawable.ic_info, "Episodes and details", false, v -> finish()), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
         info.addView(Ui.text(this, "Tip: turn your phone sideways for full screen.", 12, Ui.FAINT, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(12), 0, 0));
 
-        TextView srv = Ui.text(this, "SERVER", 12, Ui.ACCENT, true);
-        srv.setLetterSpacing(0.1f);
-        info.addView(srv, Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(22), 0, Ui.dp(10)));
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
+        // Server and audio: two dropdowns side by side, like on the website.
         serverRow = Ui.row(this);
-        hs.addView(serverRow);
-        info.addView(hs);
+        info.addView(serverRow, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(22), 0, 0));
         hint = Ui.text(this, "", 13, Ui.MUTED, false);
         info.addView(hint, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
-        info.addView(Ui.text(this, "If a server doesn't play, pick another one. Audio: "
-                + ("en".equals(Prefs.audio()) ? "English dub" : "Japanese (subtitles)") + " · change it in Settings.", 12, Ui.FAINT, false),
-                Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(14), 0, 0));
+        info.addView(Ui.text(this, "If a server doesn't play, pick another one.", 12, Ui.FAINT, false),
+                Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
 
         setContentView(root);
         Ui.pad(below, true, false, true, true);
@@ -197,10 +192,59 @@ public class WatchActivity extends Activity {
         boolean hasNext = ep < total();
         nextBtn.setEnabled(hasNext); nextBtn.setAlpha(hasNext ? 1 : .4f);
         serverRow.removeAllViews();
-        for (String k : Servers.ORDER) {
-            TextView c = Ui.chip(this, Servers.name(k), k.equals(server), v -> { if (!k.equals(server)) { server = k; tried.clear(); load(false); } });
-            serverRow.addView(c, Ui.lp(Ui.WRAP, Ui.WRAP, 0, 0, Ui.dp(8), 0));
+        serverRow.addView(dropdown("SERVER", Servers.label(server), v -> pickServer()), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        View aud = dropdown("AUDIO", "en".equals(Prefs.audio()) ? "English dub" : "Japanese · subtitles", v -> pickAudio());
+        serverRow.addView(aud, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        ((LinearLayout.LayoutParams) aud.getLayoutParams()).setMargins(Ui.dp(10), 0, 0, 0);
+    }
+
+    /** A labelled box that opens a list, with a down arrow. */
+    View dropdown(String label, String value, View.OnClickListener l) {
+        LinearLayout box = Ui.row(this);
+        box.setBackground(Ui.focusable(Ui.SURFACE2, 12));
+        box.setPadding(Ui.dp(14), Ui.dp(10), Ui.dp(10), Ui.dp(10));
+        box.setFocusable(true);
+        box.setClickable(true);
+        box.setOnClickListener(l);
+        LinearLayout c = Ui.col(this);
+        TextView a = Ui.text(this, label, 10, Ui.ACCENT, true);
+        a.setLetterSpacing(0.1f);
+        TextView b = Ui.text(this, value, 14, Ui.TEXT, true);
+        b.setSingleLine(true);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        c.addView(a); c.addView(b, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(2), 0, 0));
+        box.addView(c, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        box.addView(Ui.icon(this, R.drawable.ic_down, Ui.MUTED), Ui.lp(Ui.dp(20), Ui.dp(20)));
+        return box;
+    }
+
+    void pickServer() {
+        String[] labels = new String[Servers.ORDER.length];
+        int at = 0;
+        for (int i = 0; i < labels.length; i++) {
+            String k = Servers.ORDER[i];
+            labels[i] = Servers.label(k) + "  —  " + Servers.note(k) + (tried.contains(k) && !k.equals(server) ? " · didn't load" : "");
+            if (k.equals(server)) at = i;
         }
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Server")
+                .setSingleChoiceItems(labels, at, (d, i) -> {
+                    d.dismiss();
+                    String k = Servers.ORDER[i];
+                    if (!k.equals(server)) { server = k; Prefs.server(k); tried.clear(); load(false); }
+                }).show();
+    }
+
+    void pickAudio() {
+        String[] labels = {"Japanese · subtitles", "English dub"};
+        int at = "en".equals(Prefs.audio()) ? 1 : 0;
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Audio")
+                .setSingleChoiceItems(labels, at, (d, i) -> {
+                    d.dismiss();
+                    String a = i == 1 ? "en" : "ja";
+                    if (!a.equals(Prefs.audio())) { Prefs.audio(a); tried.clear(); load(false); Ui.toast(this, i == 1 ? "English dub · not every episode has one" : "Japanese with subtitles"); }
+                }).show();
     }
 
     static String attr(String s) { return s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;"); }

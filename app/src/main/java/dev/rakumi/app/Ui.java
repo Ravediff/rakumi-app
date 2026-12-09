@@ -47,7 +47,7 @@ public final class Ui {
         density = a.getResources().getDisplayMetrics().density;
         UiModeManager m = (UiModeManager) a.getSystemService(Context.UI_MODE_SERVICE);
         tv = m != null && m.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
-        Prefs.init(a); Store.init(a); Images.init(a);
+        Prefs.init(a); Store.init(a); Images.init(a); Music.init(a);
         edgeToEdge(a);
     }
 
@@ -373,6 +373,14 @@ public final class Ui {
     public static Media slim(JSONObject o) { return Media.fromSlim(o); }
 
     public static void toast(Context c, String s) { Toast.makeText(c, s, Toast.LENGTH_SHORT).show(); }
+
+    /** "5m", "3h", "2d" ago. */
+    public static String ago(long at) {
+        long s = Math.max(0, (System.currentTimeMillis() - at) / 1000);
+        if (s < 3600) return Math.max(1, s / 60) + "m";
+        if (s < 86400) return s / 3600 + "h";
+        return s / 86400 + "d";
+    }
 
     public static String pretty(String enumName) {
         switch (enumName) {

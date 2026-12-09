@@ -121,9 +121,9 @@ public final class Store {
 
     // ---------- Where you stopped reading ----------
     public static JSONObject reading(int id) { return reading.optJSONObject(String.valueOf(id)); }
-    public static void saveReading(Media m, String sid, String chapterId, String chapter) {
+    public static void saveReading(Media m, String src, String sid, String chapterId, String chapter) {
         try {
-            reading.put(String.valueOf(m.id), m.slim().put("s", sid).put("chapterId", chapterId).put("chapter", chapter).put("updatedAt", now()));
+            reading.put(String.valueOf(m.id), m.slim().put("src", src).put("s", sid).put("chapterId", chapterId).put("chapter", chapter).put("updatedAt", now()));
             save("reading", reading);
         } catch (Exception ignored) {}
     }
@@ -151,6 +151,9 @@ public final class Store {
 
     // ---------- AniList manga → WeebCentral series ----------
     public static String wcId(int id) { return wcmap.has(String.valueOf(id)) ? wcmap.optString(String.valueOf(id), "") : null; }
+    /** Series id on another reading source ("" = not there), kept next to the WeebCentral ones. */
+    public static String srcId(String src, int id) { String k = src + ":" + id; return wcmap.has(k) ? wcmap.optString(k, "") : null; }
+    public static void srcId(String src, int id, String sid) { try { wcmap.put(src + ":" + id, sid == null ? "" : sid); save("wcmap", wcmap); } catch (Exception ignored) {} }
     public static void wcId(int id, String sid) { try { wcmap.put(String.valueOf(id), sid == null ? "" : sid); save("wcmap", wcmap); } catch (Exception ignored) {} }
 
     // ---------- History ----------

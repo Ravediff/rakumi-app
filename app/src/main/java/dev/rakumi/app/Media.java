@@ -11,7 +11,7 @@ public final class Media {
     public int id;
     public boolean manga;
     public String title = "", romaji = "", english = "", nativeTitle = "";
-    public String cover = "", banner = "", format = "", status = "", description = "";
+    public String cover = "", banner = "", format = "", status = "", description = "", country = "";
     public int episodes, chapters, score, year, duration, nextEp;
     public List<String> genres = new ArrayList<>();
     public List<String> synonyms = new ArrayList<>();
@@ -20,7 +20,7 @@ public final class Media {
 
     /** Fields every query asks for. */
     public static final String FIELDS = "id type format status episodes chapters duration averageScore seasonYear startDate{year} "
-            + "title{romaji english native} synonyms coverImage{large extraLarge} bannerImage genres nextAiringEpisode{episode}";
+            + "title{romaji english native} synonyms coverImage{large extraLarge} bannerImage genres nextAiringEpisode{episode} countryOfOrigin";
 
     public static Media from(JSONObject o) {
         Media m = new Media();
@@ -36,6 +36,7 @@ public final class Media {
         m.banner = o.has("bannerImage") ? str(o, "bannerImage") : o.optString("banner");
         m.format = str(o, "format");
         m.status = str(o, "status");
+        m.country = o.has("countryOfOrigin") ? str(o, "countryOfOrigin") : o.optString("country", "");
         m.description = str(o, "description");
         m.episodes = o.optInt("episodes");
         m.chapters = o.optInt("chapters");
@@ -69,9 +70,17 @@ public final class Media {
         return "NOT_YET_RELEASED".equals(status) ? 0 : 1;
     }
 
+    /** Manga, Manhwa (Korea), Manhua (China) and Light Novel are named apart; anime shows its format. */
+    public String kindLabel() {
+        if (!manga) return format.isEmpty() ? "" : Ui.pretty(format);
+        if ("NOVEL".equals(format)) return "Light Novel";
+        String k = "KR".equals(country) ? "Manhwa" : "CN".equals(country) || "TW".equals(country) || "HK".equals(country) ? "Manhua" : "Manga";
+        return "ONE_SHOT".equals(format) ? k + " · One-shot" : k;
+    }
+
     public String meta() {
         StringBuilder b = new StringBuilder();
-        if (!format.isEmpty()) b.append(Ui.pretty(format));
+        b.append(kindLabel());
         if (year > 0) b.append(b.length() > 0 ? " · " : "").append(year);
         if (score > 0) b.append(b.length() > 0 ? " · " : "").append("★ ").append(score / 10.0);
         return b.toString();
@@ -82,7 +91,7 @@ public final class Media {
         JSONObject o = new JSONObject();
         try {
             o.put("id", id).put("kind", kind()).put("title", title).put("cover", cover).put("banner", banner)
-             .put("format", format).put("year", year).put("total", manga ? chapters : episodes).put("mstatus", status).put("score", score);
+             .put("format", format).put("year", year).put("total", manga ? chapters : episodes).put("mstatus", status).put("score", score).put("country", country);
         } catch (Exception ignored) {}
         return o;
     }
@@ -98,6 +107,7 @@ public final class Media {
         m.year = o.optInt("year");
         m.status = o.optString("mstatus", "");
         m.score = o.optInt("score");
+        m.country = o.optString("country", "");
         if (m.manga) m.chapters = o.optInt("total"); else m.episodes = o.optInt("total");
         return m;
     }

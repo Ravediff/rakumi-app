@@ -36,7 +36,9 @@ public class ReaderActivity extends Activity {
 
     static Media media;
 
-    String sid, cid;
+    String src = Api.WC, sid, cid;
+    boolean text;
+    ScrollView textScroll;
     List<Api.Chapter> chapters = new ArrayList<>();
     List<String> pages = new ArrayList<>();
     boolean finished, strip;
@@ -61,6 +63,9 @@ public class ReaderActivity extends Activity {
         Ui.init(this);
         if (media == null) { finish(); return; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        String s0 = getIntent().getStringExtra("src");
+        if (Api.WT.equals(s0) || Api.NB.equals(s0)) src = s0;
+        text = Api.isText(src);
         sid = getIntent().getStringExtra("sid");
         cid = getIntent().getStringExtra("cid");
         width = readWidth();
@@ -73,9 +78,9 @@ public class ReaderActivity extends Activity {
         buildBars();
         setContentView(root);
 
-        List<Api.Chapter> cached = DetailsActivity.CHAPTERS.get(sid);
+        List<Api.Chapter> cached = DetailsActivity.CHAPTERS.get(src + ":" + sid);
         if (cached != null) { chapters = cached; open(cid); }
-        else Net.bg(() -> Api.chapters(sid), c -> { chapters = c; open(cid); }, e -> message("Couldn't load chapters. Check your connection."));
+        else Net.bg(() -> Api.chapters(src, sid), c -> { chapters = c; open(cid); }, e -> message("Couldn't load chapters. Check your connection."));
     }
 
     /** Long strip: the full width on phones in portrait; a centred column in landscape so pages stay readable. */
@@ -113,7 +118,18 @@ public class ReaderActivity extends Activity {
         tc.addView(name, Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(3), 0, 0));
         topBar.addView(tc, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
         ((LinearLayout.LayoutParams) tc.getLayoutParams()).setMargins(Ui.dp(6), 0, Ui.dp(6), 0);
-        modeBtn = Ui.chip(this, "", false, v -> { strip = !strip; Prefs.readMode(strip ? "strip" : "page"); layout(0); paintMode(); });
+        modeBtn = Ui.chip(this, "", false, v -> {
+            if (text) {
+                // Cycle the text size and keep your place.
+                int[] sizes = {15, 18, 21, 24};
+                int n = sizes[0];
+                for (int i = 0; i < sizes.length; i++) if (sizes[i] == Prefs.novelSize()) n = sizes[(i + 1) % sizes.length];
+                Prefs.novelSize(n);
+                int at = page;
+                layout(at);
+            } else { strip = !strip; Prefs.readMode(strip ? "strip" : "page"); layout(0); }
+            paintMode();
+        });
         topBar.addView(modeBtn);
         paintMode();
         root.addView(topBar, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.TOP));
@@ -140,7 +156,7 @@ public class ReaderActivity extends Activity {
         root.addView(bottomBar, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM));
     }
 
-    void paintMode() { modeBtn.setText(strip ? "Long strip" : "Page mode"); }
+    void paintMode() { modeBtn.setText(text ? "Text size: " + Prefs.novelSize() : strip ? "Long strip" : "Page mode"); }
 
     /** Shows or hides both bars (and the system bars with them). */
     void bars(boolean on) {
@@ -179,15 +195,15 @@ public class ReaderActivity extends Activity {
         body.removeAllViews();
         ProgressBar pb = new ProgressBar(this);
         body.addView(pb, new FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER));
-        Net.bg(() -> Api.pages(chapterId), p -> {
+        Net.bg(() -> Api.pages(src, sid, chapterId), p -> {
             if (!chapterId.equals(cid)) return;
             if (p.isEmpty()) { message("This chapter has no pages."); return; }
             pages = p;
-            seek.setMax(pages.size() - 1);
+            seek.setMax(text ? 100 : pages.size() - 1);
             layout(0);
             peek();
             // Opening a chapter: remember the spot, and put the manga on your list as "Reading".
-            if (c != null) Store.saveReading(media, sid, c.id, c.chapter);
+            if (c != null) Store.saveReading(media, src, sid, c.id, c.chapter);
             JSONObject t = Store.track("manga", media.id);
             if (t == null || "planning".equals(t.optString("status"))) Store.setStatus(media, "current");
         }, e -> message("Couldn't load this chapter. Check your connection."));
@@ -207,6 +223,7 @@ public class ReaderActivity extends Activity {
 
     void showProgress(int p) {
         page = p;
+        if (text) { pageText.setText(p + "%"); seek.setProgress(p); return; }
         int n = pages.size();
         pageText.setText(Math.min(p + 1, n) + " / " + n);
         seek.setProgress(Math.min(p, n - 1));
@@ -214,6 +231,15 @@ public class ReaderActivity extends Activity {
     }
 
     void jump(int p) {
+        if (text) {
+            if (textScroll != null) textScroll.post(() -> {
+                View c = textScroll.getChildAt(0);
+                int max = c == null ? 0 : Math.max(0, c.getHeight() - textScroll.getHeight());
+                textScroll.scrollTo(0, Math.round(max * p / 100f));
+            });
+            showProgress(p);
+            return;
+        }
         if (strip && listView != null) listView.setSelection(p); else showPage(p);
         showProgress(p);
     }
@@ -221,8 +247,8 @@ public class ReaderActivity extends Activity {
     // ---------- Layout ----------
     void layout(int at) {
         body.removeAllViews();
-        listView = null; pageScroll = null;
-        if (strip) buildStrip(); else buildPaged();
+        listView = null; pageScroll = null; textScroll = null;
+        if (text) buildText(); else if (strip) buildStrip(); else buildPaged();
         jump(at);
     }
 
@@ -306,6 +332,43 @@ public class ReaderActivity extends Activity {
         });
     }
 
+    /** Light novels: the chapter as paragraphs in a comfortable column, with the end card under it. */
+    void buildText() {
+        textScroll = new ScrollView(this);
+        textScroll.setBackgroundColor(Ui.BG);
+        LinearLayout col = Ui.col(this);
+        int side = Math.max(Ui.dp(20), (Ui.screenW(this) - Ui.dp(680)) / 2);
+        col.setPadding(side, Ui.dp(96), side, 0);
+        Api.Chapter c = current();
+        TextView h = Ui.heading(this, c != null ? (c.title.isEmpty() ? Ui.chapterLabel(c.chapter) : Ui.chapterLabel(c.chapter) + " · " + c.title) : media.title, 22);
+        col.addView(h, Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, Ui.dp(18)));
+        android.graphics.Typeface serif = android.graphics.Typeface.SERIF;
+        int words = 0;
+        for (String para : pages) {
+            TextView t = Ui.text(this, para, Prefs.novelSize(), 0xFFE4E6EF, false);
+            t.setTypeface(serif);
+            t.setLineSpacing(0, 1.55f);
+            t.setTextIsSelectable(false);
+            col.addView(t, Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, Ui.dp(14)));
+            words += para.split(" +").length;
+        }
+        col.addView(Ui.text(this, Math.max(1, Math.round(words / 230f)) + " min read", 12, Ui.FAINT, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(4), 0, 0));
+        View end = endView();
+        end.setLayoutParams(new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+        col.addView(end);
+        textScroll.addView(col);
+        textScroll.setOnClickListener(v -> bars(!barsOn));
+        col.setOnClickListener(v -> bars(!barsOn));
+        textScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            if (Math.abs(y - oy) > 4 && barsOn) bars(false);
+            int max = Math.max(1, col.getHeight() - textScroll.getHeight());
+            showProgress(Math.min(100, Math.round(y * 100f / max)));
+            if (y >= max - end.getHeight() / 2) done();
+        });
+        body.addView(textScroll, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        textScroll.requestFocus();
+    }
+
     View endView() {
         LinearLayout end = Ui.col(this);
         end.setTag("end");
@@ -325,7 +388,7 @@ public class ReaderActivity extends Activity {
             TextView b = Ui.button(this, "Next: " + Ui.chapterLabel(nx.chapter) + " ›", true, v -> open(nx.id));
             end.addView(b, Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(16), 0, 0));
         } else end.addView(Ui.text(this, "You're all caught up.", 14, Ui.MUTED, false), Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(12), 0, 0));
-        end.addView(Ui.button(this, "Back to the manga", false, v -> finish()), Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(10), 0, 0));
+        end.addView(Ui.button(this, text ? "Back to the novel" : "Back to the manga", false, v -> finish()), Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(10), 0, 0));
         end.setLayoutParams(new AbsListView.LayoutParams(Ui.MATCH, Ui.WRAP));
         return end;
     }
@@ -385,6 +448,11 @@ public class ReaderActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent e) {
         if (e.getAction() != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(e);
         boolean inBars = topBar.hasFocus() || bottomBar.hasFocus();
+        if (textScroll != null && !inBars) {
+            int k = e.getKeyCode(), step = Math.round(textScroll.getHeight() * 0.8f);
+            if (k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_PAGE_DOWN || k == KeyEvent.KEYCODE_DPAD_RIGHT) { textScroll.smoothScrollBy(0, step); return true; }
+            if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_PAGE_UP || k == KeyEvent.KEYCODE_DPAD_LEFT) { textScroll.smoothScrollBy(0, -step); return true; }
+        }
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:

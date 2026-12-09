@@ -25,6 +25,10 @@ public final class Prefs {
     public static boolean rtl() { return p.getBoolean("rtl", false); }
     public static void rtl(boolean v) { p.edit().putBoolean("rtl", v).apply(); }
 
+    /** Light novel text size (sp). */
+    public static int novelSize() { return p.getInt("novelSize", 18); }
+    public static void novelSize(int v) { p.edit().putInt("novelSize", v).apply(); }
+
     public static boolean autoFailover() { return p.getBoolean("autoFailover", true); }
     public static void autoFailover(boolean v) { p.edit().putBoolean("autoFailover", v).apply(); }
 
