@@ -87,7 +87,11 @@ public final class Net {
     }
 
     /** AniList GraphQL query; returns the "data" object. */
+    public static final String DISCORD = "https://discord.gg/RNv8xqyhFE", SUPPORT = "https://buymeacoffee.com/rakumi";
+
     public static JSONObject anilist(String query, JSONObject vars) throws Exception {
+        // 18+ titles stay hidden unless turned on in Settings: every query says isAdult:false, dropped when it's on.
+        if (Prefs.nsfw()) query = query.replaceAll("\\(\\s*isAdult:\\s*false\\s*\\)", "").replaceAll("isAdult:\\s*false", "");
         HttpURLConnection c = open(AL);
         c.setRequestMethod("POST");
         c.setDoOutput(true);

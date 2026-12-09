@@ -70,7 +70,7 @@ public final class Api {
         for (String n : names) {
             String x = norm(n);
             if (x.isEmpty()) continue;
-            if (x.equals(want) || x.length() > 5 && want.length() > 5 && (x.startsWith(want) || want.startsWith(x))) return true;
+            if (close(x, want)) return true;
         }
         return false;
     }
@@ -86,7 +86,7 @@ public final class Api {
             String s = x.optString("series");
             if (ULID.matcher(s).matches() && seen.add(s)) list.add(x);
         }
-        JSONObject known = Store.obj("wcal");
+        JSONObject known = Store.obj("wcal2");
         long now = System.currentTimeMillis();
         List<JSONObject> unknown = new ArrayList<>();
         for (JSONObject x : list) {
@@ -111,7 +111,7 @@ public final class Api {
                     if (ms != null) for (int i = 0; i < ms.length() && id == 0; i++) if (sameTitle(ms.getJSONObject(i), unknown.get(j).optString("title"))) id = ms.getJSONObject(i).optInt("id");
                     known.put(unknown.get(j).optString("series"), new JSONObject().put("id", id).put("t", now));
                 }
-                Store.save("wcal", known);
+                Store.save("wcal2", known);
             } catch (Exception ignored) {}
         }
         JSONArray ids = new JSONArray();
@@ -137,6 +137,18 @@ public final class Api {
     public static final Pattern WC_IMG = Pattern.compile("^https://[a-z0-9-]+\\.(planeptune|lastation|leanbox|lowee)\\.us/.*");
     static final Pattern ULID = Pattern.compile("^[0-9A-HJKMNP-TV-Z]{26}$");
 
+    static final Set<String> HARMLESS_TAIL = new java.util.HashSet<>(java.util.Arrays.asList(
+            "manga", "manhwa", "manhua", "webtoon", "comic", "thecomic", "comics", "official", "novel", "lightnovel", "webnovel", "ln", "wn", "colored", "fullcolor"));
+
+    /** Same normalised title, or the same plus a harmless word ("manhwa", "official"). Empty titles (Korean, Japanese,
+     *  Chinese normalise to nothing) never match, and "starts with" alone doesn't either: that picks sequels. */
+    static boolean close(String a, String b) {
+        if (a == null || b == null || a.isEmpty() || b.isEmpty()) return false;
+        if (a.equals(b)) return true;
+        String s = a.length() < b.length() ? a : b, l = a.length() < b.length() ? b : a;
+        return s.length() > 3 && l.startsWith(s) && HARMLESS_TAIL.contains(l.substring(s.length()));
+    }
+
     static String norm(String s) {
         return Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFKD).replaceAll("[^a-z0-9]+", "");
     }
@@ -159,11 +171,12 @@ public final class Api {
             if (res == null) continue;
             for (int i = 0; i < res.length() && hit == null; i++) {
                 JSONObject r = res.getJSONObject(i);
-                if (want.contains(norm(r.optString("title")))) hit = r.optString("id");
+                String n = norm(r.optString("title"));
+                if (!n.isEmpty() && want.contains(n)) hit = r.optString("id");
             }
             for (int i = 0; i < res.length() && hit == null; i++) {
                 String n = norm(res.getJSONObject(i).optString("title"));
-                for (String w : want) if (w.length() > 5 && n.length() > 5 && (n.startsWith(w) || w.startsWith(n))) { hit = res.getJSONObject(i).optString("id"); break; }
+                for (String w : want) if (close(w, n)) { hit = res.getJSONObject(i).optString("id"); break; }
             }
             if (hit != null) break;
         }
@@ -236,10 +249,10 @@ public final class Api {
 
     /** Index of the result whose title (or one of its other names) is the same title, then one that starts the same. */
     static int pick(Set<String> want, List<List<String>> titles) {
-        for (int i = 0; i < titles.size(); i++) for (String t : titles.get(i)) if (want.contains(norm(t))) return i;
+        for (int i = 0; i < titles.size(); i++) for (String t : titles.get(i)) { String n = norm(t); if (!n.isEmpty() && want.contains(n)) return i; }
         for (int i = 0; i < titles.size(); i++) for (String t : titles.get(i)) {
             String n = norm(t);
-            for (String w : want) if (w.length() > 5 && n.length() > 5 && (n.startsWith(w) || w.startsWith(n))) return i;
+            for (String w : want) if (close(w, n)) return i;
         }
         return -1;
     }

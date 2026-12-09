@@ -25,6 +25,10 @@ public final class Prefs {
     public static boolean rtl() { return p.getBoolean("rtl", false); }
     public static void rtl(boolean v) { p.edit().putBoolean("rtl", v).apply(); }
 
+    /** Show adult (18+) titles. Off unless the person says they're 18 or older. */
+    public static boolean nsfw() { return p != null && p.getBoolean("nsfw", false); }
+    public static void nsfw(boolean v) { p.edit().putBoolean("nsfw", v).apply(); }
+
     /** Light novel text size (sp). */
     public static int novelSize() { return p.getInt("novelSize", 18); }
     public static void novelSize(int v) { p.edit().putInt("novelSize", v).apply(); }

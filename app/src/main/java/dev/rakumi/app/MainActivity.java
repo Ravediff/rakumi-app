@@ -311,6 +311,14 @@ public class MainActivity extends Activity {
                 shelf("Top rated manga", Api.vars("MANGA", "SCORE_DESC"), false);
             }
         } catch (Exception ignored) {}
+        // Community card at the bottom of Home.
+        LinearLayout cc = Ui.col(this);
+        cc.setBackground(Ui.round(Ui.SURFACE, 20));
+        cc.setPadding(Ui.dp(18), Ui.dp(18), Ui.dp(18), Ui.dp(18));
+        cc.addView(Ui.heading(this, "Join the Rakumi community", 18));
+        cc.addView(Ui.text(this, "News, requests and help on Discord. Like Rakumi? A coffee keeps it free.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(4), 0, Ui.dp(14)));
+        cc.addView(communityButtons(), Ui.lp(Ui.MATCH, Ui.WRAP));
+        homeList.addView(cc, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(16), Ui.dp(28), Ui.dp(16), 0));
         sc.addView(homeList);
         return sc;
     }
@@ -351,6 +359,14 @@ public class MainActivity extends Activity {
         ImageView music = Ui.iconButton(this, R.drawable.ic_music, Ui.TEXT, 0x55000000, v -> startActivity(new Intent(this, MusicActivity.class)));
         music.setContentDescription("Music");
         top.addView(music, Ui.lp(Ui.dp(42), Ui.dp(42), 0, 0, Ui.dp(8), 0));
+        TextView live = Ui.text(this, "● LIVE", 12, Color.WHITE, true);
+        live.setGravity(Gravity.CENTER);
+        live.setBackground(Ui.round(0xFFFF3B3B, 21));
+        live.setPadding(Ui.dp(12), 0, Ui.dp(12), 0);
+        live.setFocusable(true); live.setClickable(true);
+        live.setContentDescription("Rakumi Live");
+        live.setOnClickListener(v -> startActivity(new Intent(this, LiveActivity.class)));
+        top.addView(live, Ui.lp(Ui.WRAP, Ui.dp(42), 0, 0, Ui.dp(8), 0));
         top.addView(Ui.iconButton(this, R.drawable.ic_search, Ui.TEXT, 0x55000000, v -> show(1)), Ui.lp(Ui.dp(42), Ui.dp(42)));
         hero.addView(top, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.TOP));
         LinearLayout info = Ui.col(this);
@@ -602,6 +618,22 @@ public class MainActivity extends Activity {
         LinearLayout look = section(col, "Display");
         option(look, "Titles", "How names are shown.", new String[]{"English", "Romaji"},
                 Prefs.englishTitles() ? 0 : 1, i -> { Prefs.englishTitles(i == 0); SHELVES.clear(); pages[0] = null; });
+        LinearLayout content18 = section(col, "Content");
+        option(content18, "Show 18+ titles", "Adult (NSFW) anime and manga appear on Home, in search and in lists.", new String[]{"Off", "On"},
+                Prefs.nsfw() ? 1 : 0, i -> {
+                    if (i == 0) { Prefs.nsfw(false); SHELVES.clear(); pages[0] = null; return; }
+                    if (Prefs.nsfw()) return;
+                    new android.app.AlertDialog.Builder(this)
+                            .setTitle("Show 18+ titles?")
+                            .setMessage("Only turn this on if you are 18 or older.")
+                            .setPositiveButton("I'm 18 or older", (d, w) -> { Prefs.nsfw(true); SHELVES.clear(); pages[0] = null; })
+                            .setNegativeButton("Cancel", (d, w) -> { pages[3] = null; shown = -1; show(3); })
+                            .setOnCancelListener(d -> { pages[3] = null; shown = -1; show(3); })
+                            .show();
+                });
+        LinearLayout community = section(col, "Community");
+        community.addView(Ui.text(this, "Chat with other fans, suggest features and hear about updates first. Rakumi is free; a coffee helps keep it running.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, Ui.dp(12)));
+        community.addView(communityButtons(), Ui.lp(Ui.MATCH, Ui.WRAP));
         LinearLayout about = section(col, "App");
         about.addView(Ui.text(this, "Rakumi " + BuildConfig.VERSION_NAME, 16, Ui.TEXT, true));
         about.addView(Ui.text(this, "The app checks for new versions by itself and offers to install them.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(4), 0, Ui.dp(12)));
@@ -617,6 +649,21 @@ public class MainActivity extends Activity {
         outer.addView(col, new LinearLayout.LayoutParams(Ui.wide(this) ? Math.min(Ui.dp(760), Ui.screenW(this) - Ui.dp(100)) : Ui.MATCH, Ui.WRAP));
         sc.addView(outer);
         return sc;
+    }
+
+    /** "Join the Discord" and "Buy me a coffee", side by side. */
+    View communityButtons() {
+        LinearLayout r = Ui.row(this);
+        TextView dc = Ui.button(this, "Join the Discord", true, v -> openLink(Net.DISCORD));
+        TextView bm = Ui.button(this, "Buy me a coffee", false, v -> openLink(Net.SUPPORT));
+        r.addView(dc, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        r.addView(Ui.gap(this, 10));
+        r.addView(bm, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        return r;
+    }
+
+    void openLink(String url) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) { Ui.toast(this, "No browser on this device."); }
     }
 
     LinearLayout section(LinearLayout col, String title) {

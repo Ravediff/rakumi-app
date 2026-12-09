@@ -27,7 +27,7 @@ public final class Store {
         if (p != null) return;
         p = c.getApplicationContext().getSharedPreferences("library", Context.MODE_PRIVATE);
         tracker = obj("tracker"); favs = obj("favs"); chread = obj("chread"); reading = obj("reading");
-        wcmap = obj("wcmap"); watch = obj("watch");
+        wcmap = obj("wcmap2"); watch = obj("watch");
         try { history = new JSONArray(p.getString("history", "[]")); } catch (Exception e) { history = new JSONArray(); }
     }
 
@@ -153,8 +153,8 @@ public final class Store {
     public static String wcId(int id) { return wcmap.has(String.valueOf(id)) ? wcmap.optString(String.valueOf(id), "") : null; }
     /** Series id on another reading source ("" = not there), kept next to the WeebCentral ones. */
     public static String srcId(String src, int id) { String k = src + ":" + id; return wcmap.has(k) ? wcmap.optString(k, "") : null; }
-    public static void srcId(String src, int id, String sid) { try { wcmap.put(src + ":" + id, sid == null ? "" : sid); save("wcmap", wcmap); } catch (Exception ignored) {} }
-    public static void wcId(int id, String sid) { try { wcmap.put(String.valueOf(id), sid == null ? "" : sid); save("wcmap", wcmap); } catch (Exception ignored) {} }
+    public static void srcId(String src, int id, String sid) { try { wcmap.put(src + ":" + id, sid == null ? "" : sid); save("wcmap2", wcmap); } catch (Exception ignored) {} }
+    public static void wcId(int id, String sid) { try { wcmap.put(String.valueOf(id), sid == null ? "" : sid); save("wcmap2", wcmap); } catch (Exception ignored) {} }
 
     // ---------- History ----------
     public static void addHistory(Media m, String what) {
