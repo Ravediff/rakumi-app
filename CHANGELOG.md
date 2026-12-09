@@ -1,5 +1,21 @@
 # Patch notes
 
+## v1.5 — 9 December 2026
+
+Rakumi Live, an 18+ switch, and the right chapters on the right series.
+
+### The app
+- **Rakumi Live:** the red LIVE button on Home opens a 24/7 channel of this week's new episodes. Everyone watches the same show at the same moment, in the app and on the website, with an Up next guide and a server picker.
+- **Recently updated** chapters now come first on the Manga side of Home, with **See all** for the full list.
+- **Fixed:** some manga and manhwa showed another series' chapters. Matching is now strict, and every saved match is checked again.
+- **Show 18+ titles** in Settings: off unless you turn it on and confirm you're 18 or older.
+- **Community:** join the Discord or buy Rakumi a coffee from Settings and from the bottom of Home.
+- Continue reading says READING for chapters without a number.
+
+### On the website
+- **Rakumi Live** in the top menu, the same channel as the app.
+- The 18+ switch in Settings, the same series-matching fix, and Discord and Buy Me a Coffee links in the header, menu, footer and Settings.
+
 ## v1.4 — 9 December 2026
 
 Anime music, more to read, and an Anime / Manga switch on Home.
