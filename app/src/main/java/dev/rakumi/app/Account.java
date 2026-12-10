@@ -1,6 +1,9 @@
 package dev.rakumi.app;
 
 import android.app.Activity;
+import android.app.Application;
+import android.os.Build;
+import android.os.Bundle;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -102,6 +105,78 @@ public final class Account {
             if (e != null && !e.isEmpty()) b.put("e", e);
             Net.bg(() -> call("status", b, true), x -> {}, err -> {});
         } catch (Exception ignored) {}
+    }
+
+    /** What is playing right now, for the team's Live view and play counts (signed out too, by a random id per app run).
+     *  Call it as often as you like while something plays: it sends at most once a minute, and at once when it changes. */
+    static final String SID = Long.toString(new SecureRandom().nextLong() & Long.MAX_VALUE, 36);
+    static String beatKey = "";
+    static long beatAt = 0;
+    public static void beat(String kind, Media m, String e) { if (m != null) beat(kind, m.id, m.title, m.cover, e); }
+    public static void beat(String kind, int id, String title, String cover, String e) {
+        if (id <= 0 || title == null || title.isEmpty()) return;
+        String key = kind + ":" + id + ":" + (e == null ? "" : e);
+        long now = System.currentTimeMillis();
+        if (key.equals(beatKey) && now - beatAt < 55_000) return;
+        beatKey = key; beatAt = now;
+        try {
+            JSONObject b = new JSONObject().put("sid", SID).put("vid", vid()).put("s", server).put("app", true).put("k", kind).put("i", id).put("t", title).put("c", cover == null ? "" : cover).put("e", e == null ? "" : e);
+            boolean auth = signedIn();
+            Net.bg(() -> call("beat", b, auth), x -> {}, err -> {});
+        } catch (Exception ignored) {}
+    }
+    /** The server now playing (for the team's per-server stats). */
+    static String server = "";
+
+    /** A random id for this install, kept in settings (no account needed): counts app users per day. */
+    static String vid() {
+        if (Prefs.p == null) return "";
+        String v = Prefs.p.getString("vid", "");
+        if (!v.matches("[a-z0-9]{8,24}")) { v = Long.toString(new SecureRandom().nextLong() & Long.MAX_VALUE, 36); if (v.length() < 8) v = v + "rakumi00".substring(v.length()); Prefs.p.edit().putString("vid", v).apply(); }
+        return v;
+    }
+
+    static long pingAt = 0;
+    /** "The app is open": every two minutes while a screen is in front. Version and Android version for the team. */
+    public static void ping() {
+        long now = System.currentTimeMillis();
+        if (now - pingAt < 100_000 || vid().isEmpty()) return;
+        pingAt = now;
+        try {
+            JSONObject b = new JSONObject().put("vid", vid()).put("app", true).put("ver", BuildConfig.VERSION_NAME).put("os", Build.VERSION.RELEASE)
+                .put("page", "app").put("lang", java.util.Locale.getDefault().getLanguage());
+            boolean auth = signedIn();
+            Net.bg(() -> call("ping", b, auth), x -> {}, err -> {});
+        } catch (Exception ignored) {}
+    }
+
+    /** A player that would not play, by server. */
+    public static void ev(String ev, String v) {
+        try { JSONObject b = new JSONObject().put("vid", vid()).put("app", true).put("ev", ev).put("v", v == null ? "" : v); Net.bg(() -> call("ev", b, false), x -> {}, err -> {}); } catch (Exception ignored) {}
+    }
+
+    static boolean tracking;
+    static int resumed;
+    static final Runnable PING = new Runnable() { public void run() { if (resumed > 0) { ping(); Net.MAIN.postDelayed(this, 120_000); } } };
+    /** Pings while any screen of the app is in front, from one place. */
+    public static void track(Activity a) {
+        if (tracking) return;
+        tracking = true;
+        a.getApplication().registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+            public void onActivityResumed(Activity x) { if (resumed++ == 0) { Net.MAIN.removeCallbacks(PING); Net.MAIN.post(PING); } }
+            public void onActivityPaused(Activity x) { if (--resumed <= 0) { resumed = 0; Net.MAIN.removeCallbacks(PING); } }
+            public void onActivityCreated(Activity x, Bundle b) {}
+            public void onActivityStarted(Activity x) {}
+            public void onActivityStopped(Activity x) {}
+            public void onActivitySaveInstanceState(Activity x, Bundle b) {}
+            public void onActivityDestroyed(Activity x) {}
+        });
+    }
+
+    public static void beatStop() {
+        if (beatKey.isEmpty()) return;
+        beatKey = "";
+        try { JSONObject b = new JSONObject().put("sid", SID).put("stop", true); Net.bg(() -> call("beat", b, false), x -> {}, err -> {}); } catch (Exception ignored) {}
     }
 
     static String sha256(String s) throws Exception {

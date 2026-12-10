@@ -204,7 +204,7 @@ public class LiveActivity extends Activity {
     final Runnable ticker = new Runnable() { @Override public void run() { tick(); Net.MAIN.postDelayed(this, 1000); } };
 
     @Override protected void onResume() { super.onResume(); if (!lineup.isEmpty() && page != null) { curKey = ""; Net.MAIN.removeCallbacks(ticker); Net.MAIN.post(ticker); } if (web != null) web.onResume(); }
-    @Override protected void onPause() { super.onPause(); Net.MAIN.removeCallbacks(ticker); if (web != null) web.onPause(); }
+    @Override protected void onPause() { super.onPause(); Net.MAIN.removeCallbacks(ticker); if (web != null) web.onPause(); Account.beatStop(); }
     @Override protected void onDestroy() { super.onDestroy(); Net.MAIN.removeCallbacks(ticker); if (web != null) { web.loadUrl("about:blank"); web.destroy(); } }
     @Override public void onBackPressed() { if (fullView != null) { onHideFull(); return; } super.onBackPressed(); }
     void onHideFull() { if (fullView != null) { root.removeView(fullView); fullView = null; page.setVisibility(View.VISIBLE); } }
@@ -217,6 +217,7 @@ public class LiveActivity extends Activity {
         int off = at[1], showLen = x.len - GAP;
         String key = (n - off) + ":" + server;
         if (!key.equals(curKey)) { curKey = key; play(x, off); paintGuide(at[0], n - off); }
+        if (off < showLen) { Account.server = server; Account.beat("live", x.m, String.valueOf(x.ep)); }
         progress.getLayoutParams().width = Math.round(progressTrack.getWidth() * Math.min(1f, off / (float) x.len));
         progress.requestLayout();
         sub.setText(off < showLen ? "EP " + x.ep + " · " + Music.time(off * 1000) + " / " + Music.time(showLen * 1000) : "Next show in " + Music.time((x.len - off) * 1000));

@@ -17,6 +17,14 @@ public final class Prefs {
     public static String audio() { return p.getString("audio", "ja"); }
     public static void audio(String v) { p.edit().putString("audio", v).apply(); }
 
+    /** Subtitle language the player starts with ("" = off): Italian on Italian phones, English elsewhere. */
+    public static String sub() { return p.getString("sub", "it".equals(java.util.Locale.getDefault().getLanguage()) ? "it" : "en"); }
+    public static void sub(String v) { p.edit().putString("sub", v).apply(); }
+
+    /** Chapter language: "it" (MangaWorld first) or "en". Italian on Italian phones. */
+    public static String readLang() { return p.getString("readLang", "it".equals(java.util.Locale.getDefault().getLanguage()) ? "it" : "en"); }
+    public static void readLang(String v) { p.edit().putString("readLang", v).apply(); }
+
     /** "strip" (long strip) or "page" (one page at a time). */
     public static String readMode() { return p.getString("readMode", "strip"); }
     public static void readMode(String v) { p.edit().putString("readMode", v).apply(); }
@@ -36,7 +44,8 @@ public final class Prefs {
     public static boolean autoFailover() { return p.getBoolean("autoFailover", true); }
     public static void autoFailover(boolean v) { p.edit().putBoolean("autoFailover", v).apply(); }
 
-    public static String server() { return p.getString("server", Servers.ORDER[0]); }
+    /** First server. Italian subtitles only exist on Coral (vidrift), so it comes first when subtitles are Italian. */
+    public static String server() { return p.getString("server", "it".equals(sub()) ? "vidrift" : Servers.ORDER[0]); }
     public static void server(String v) { p.edit().putString("server", v).apply(); }
 
     /** When the app last asked GitHub for a newer version (ms). */

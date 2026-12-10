@@ -42,7 +42,16 @@ public final class Music {
 
     public static void listen(Runnable r) { if (!listeners.contains(r)) listeners.add(r); }
     public static void unlisten(Runnable r) { listeners.remove(r); }
-    static void changed() { for (Runnable r : new ArrayList<>(listeners)) r.run(); }
+    static void changed() { for (Runnable r : new ArrayList<>(listeners)) r.run(); Net.MAIN.removeCallbacks(BEAT); Net.MAIN.post(BEAT); }
+    /** Tells the team's Live view what is playing, once a minute while a song plays. */
+    static final Runnable BEAT = new Runnable() {
+        @Override public void run() {
+            Api.Theme t = current();
+            if (t == null || !playing()) { Account.beatStop(); return; }
+            Account.beat("music", t.al, (t.show.isEmpty() ? "" : t.show + " · ") + t.title, t.cover, "");
+            Net.MAIN.postDelayed(this, 60_000);
+        }
+    };
 
     public static Api.Theme current() { return pos >= 0 && pos < order.size() ? queue.get(order.get(pos)) : null; }
     public static boolean playing() { return mp != null && prepared && mp.isPlaying(); }

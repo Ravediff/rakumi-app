@@ -61,10 +61,12 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         Ui.init(this);
+        Account.track(this);
         build();
         openLink(getIntent());
         Net.MAIN.postDelayed(() -> { if (!isFinishing()) Updates.check(this, false); }, 2500);
         Updates.whatsNew(this);
+        Updates.announcement(this);
     }
 
     @Override
@@ -684,6 +686,10 @@ public class MainActivity extends Activity {
         LinearLayout play = section(col, "Watching");
         option(play, "Audio", "Which language episodes start in.", new String[]{"Japanese (subtitles)", "English (dub)"},
                 "en".equals(Prefs.audio()) ? 1 : 0, i -> Prefs.audio(i == 1 ? "en" : "ja"));
+        String[] subCodes = {"it", "en", "es", "fr", "de", "pt", ""};
+        int subAt = java.util.Arrays.asList(subCodes).indexOf(Prefs.sub());
+        option(play, "Subtitles", "Language the subtitles start in (on the Coral server).", new String[]{"Italiano", "English", "Español", "Français", "Deutsch", "Português", "Off"},
+                Math.max(0, subAt), i -> Prefs.sub(subCodes[i]));
         String[] names = new String[Servers.ORDER.length];
         int cur = 0;
         for (int i = 0; i < names.length; i++) { names[i] = Servers.label(Servers.ORDER[i]); if (Servers.ORDER[i].equals(Prefs.server())) cur = i; }
@@ -691,6 +697,8 @@ public class MainActivity extends Activity {
         option(play, "Switch servers automatically", "If a server doesn't load, try the next one.", new String[]{"On", "Off"},
                 Prefs.autoFailover() ? 0 : 1, i -> Prefs.autoFailover(i == 0));
         LinearLayout read = section(col, "Reading");
+        option(read, "Chapter language", "Italian chapters come from MangaWorld; English ones when a title isn't there.", new String[]{"English", "Italiano"},
+                "it".equals(Prefs.readLang()) ? 1 : 0, i -> Prefs.readLang(i == 1 ? "it" : "en"));
         option(read, "Reader", "Long strip scrolls; page mode turns one page at a time.", new String[]{"Long strip", "One page"},
                 "page".equals(Prefs.readMode()) ? 1 : 0, i -> Prefs.readMode(i == 1 ? "page" : "strip"));
         option(read, "Page direction", "For page mode. Most manga read right to left.", new String[]{"Left to right", "Right to left"},

@@ -64,7 +64,7 @@ public class ReaderActivity extends Activity {
         if (media == null) { finish(); return; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         String s0 = getIntent().getStringExtra("src");
-        if (Api.WT.equals(s0) || Api.NB.equals(s0)) src = s0;
+        if (Api.WT.equals(s0) || Api.NB.equals(s0) || Api.MW.equals(s0)) src = s0;
         text = Api.isText(src);
         sid = getIntent().getStringExtra("sid");
         cid = getIntent().getStringExtra("cid");
@@ -204,10 +204,22 @@ public class ReaderActivity extends Activity {
             peek();
             // Opening a chapter: remember the spot, and put the manga on your list as "Reading".
             if (c != null) Store.saveReading(media, src, sid, c.id, c.chapter);
+            if (c != null) { Net.MAIN.removeCallbacks(beat); Net.MAIN.post(beat); }
             JSONObject t = Store.track("manga", media.id);
             if (t == null || "planning".equals(t.optString("status"))) Store.setStatus(media, "current");
         }, e -> message("Couldn't load this chapter. Check your connection."));
     }
+
+    /** While a chapter is open and in front: tell the team's Live view, once a minute. */
+    final Runnable beat = new Runnable() {
+        @Override public void run() {
+            Api.Chapter c = current();
+            if (c != null) Account.beat("manga", media, c.chapter);
+            Net.MAIN.postDelayed(this, 60_000);
+        }
+    };
+    @Override protected void onPause() { super.onPause(); Net.MAIN.removeCallbacks(beat); Account.beatStop(); }
+    @Override protected void onResume() { super.onResume(); if (!pages.isEmpty()) { Net.MAIN.removeCallbacks(beat); Net.MAIN.post(beat); } }
 
     /** Reached the end: tick the chapter, move the tracker on, add it to history. */
     void done() {

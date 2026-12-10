@@ -106,8 +106,16 @@ public final class Store {
     public static boolean chapterDone(int mangaId, String chapter) {
         JSONArray a = chread.optJSONArray(String.valueOf(mangaId));
         if (a == null) return false;
-        for (int i = 0; i < a.length(); i++) if (chapter.equals(a.optString(i))) return true;
-        return false;
+        // Finishing chapter 70 counts every chapter numbered below it as read too.
+        double n = num(chapter), top = -1;
+        for (int i = 0; i < a.length(); i++) {
+            if (chapter.equals(a.optString(i))) return true;
+            top = Math.max(top, num(a.optString(i)));
+        }
+        return n >= 0 && n <= top;
+    }
+    static double num(String s) {
+        try { return s == null || s.isEmpty() ? -1 : Double.parseDouble(s); } catch (Exception e) { return -1; }
     }
     public static void chapterFinished(int mangaId, String chapter) {
         if (chapterDone(mangaId, chapter)) return;

@@ -57,6 +57,7 @@ public class WatchActivity extends Activity {
     final Runnable ticker = new Runnable() {
         @Override public void run() {
             // Backup servers send no progress: count time on screen instead, and call it watched at 70%.
+            if (playStart > 0 && !isControl()) Account.server = server; Account.beat("anime", m, String.valueOf(ep));
             if (!isControl() && playStart > 0 && !marked && m.duration > 0) {
                 double sec = playedSec + (System.currentTimeMillis() - playStart) / 1000.0;
                 if (sec > m.duration * 60 * 0.7) markWatched();
@@ -290,6 +291,7 @@ public class WatchActivity extends Activity {
         Net.MAIN.removeCallbacks(watchdog);
         if (!Prefs.autoFailover()) return;
         tried.add(server);
+        Account.ev("fail", server);
         String next = null;
         for (String k : Servers.ORDER) if (!tried.contains(k)) { next = k; break; }
         if (next == null) { hint.setText("None of the servers played this episode. Try again later, or switch audio in Settings."); return; }
@@ -363,6 +365,8 @@ public class WatchActivity extends Activity {
         if ("vidrift:unpaused".equals(type) || "vidrift:progress".equals(type)) firstPlay();
         double cur = d.optDouble("currentTime", -1), dur = d.optDouble("duration", 0);
         if (cur >= 0) nowSec = cur;
+        if ("vidrift:progress".equals(type)) Account.server = server; Account.beat("anime", m, String.valueOf(ep));
+        if ("vidrift:paused".equals(type)) Account.beatStop();
         // A shared moment: once the main player is playing, jump there (other servers took it in their address).
         if (jumpTo > 0 && isControl() && "vidrift:progress".equals(type)) { web.evaluateJavascript("seek(" + jumpTo + ")", null); Ui.toast(this, "Jumped to " + clock(jumpTo)); jumpTo = 0; }
         if (("vidrift:progress".equals(type) || "vidrift:paused".equals(type)) && dur > 0 && cur >= 0) {
@@ -392,7 +396,7 @@ public class WatchActivity extends Activity {
         }
     }
 
-    @Override protected void onPause() { super.onPause(); stopClock(); web.onPause(); }
+    @Override protected void onPause() { super.onPause(); stopClock(); web.onPause(); Account.beatStop(); }
     @Override protected void onResume() { super.onResume(); web.onResume(); if (logged && !isControl()) playStart = System.currentTimeMillis(); }
 
     @Override

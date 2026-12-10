@@ -1,5 +1,14 @@
 # Patch notes
 
+## v1.7 — 10 December 2026
+
+Italian chapters and subtitles, and smarter reading progress.
+
+- **Italian chapters:** manga, manhwa and manhua in Italian from MangaWorld, read in the app's own reader. On Italian phones they come first; switch with **Settings → Reading → Chapter language**.
+- **Italian subtitles:** episodes start with Italian subtitles on Italian phones (on the Coral server). Pick another language, or none, in **Settings → Watching → Subtitles**.
+- **Reading progress:** finishing a chapter ticks every chapter before it too, so reading chapter 70 marks 1 to 69 as read.
+- **Announcements:** news from the Rakumi team shows up once when you open the app.
+
 ## v1.6 — 9 December 2026
 
 More of Rakumi is now available inside the native app.

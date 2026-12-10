@@ -42,6 +42,7 @@ public final class Servers {
                 if (!movie) u.append('/').append(e);
                 u.append("?brand=RAKUMI&brandColor=ff4d6d&font=Inter&title=").append(Net.enc(m.title.length() > 120 ? m.title.substring(0, 120) : m.title));
                 if ("en".equals(audio)) u.append("&dub=1");
+                if (!Prefs.sub().isEmpty()) u.append("&sub=").append(Prefs.sub());
                 if (!m.banner.isEmpty()) u.append("&poster=").append(Net.enc(m.banner));
                 return u.toString();
             }

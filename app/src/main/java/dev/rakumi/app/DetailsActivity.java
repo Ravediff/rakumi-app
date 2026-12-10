@@ -402,7 +402,9 @@ public class DetailsActivity extends Activity {
         if ("NOVEL".equals(m.format)) order.add(Api.NB);
         else {
             String was = last == null ? "" : last.optString("src", Api.WC);
-            if (Api.WT.equals(was)) order.add(Api.WT);
+            if (Api.WT.equals(was) || Api.MW.equals(was)) order.add(was);
+            // Italian chapters (MangaWorld) first when reading in Italian, English sources after.
+            if ("it".equals(Prefs.readLang()) && !order.contains(Api.MW)) order.add(Api.MW);
             order.add(Api.WC);
             if (!order.contains(Api.WT)) order.add(Api.WT);
         }

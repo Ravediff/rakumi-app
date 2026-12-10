@@ -115,6 +115,21 @@ public final class Updates {
         }, e -> {});
     }
 
+    /** The Rakumi team's latest announcement (sent from the admin page), shown once. */
+    public static void announcement(Activity a) {
+        Net.bg(() -> Account.call("announce", null, false).optJSONObject("announce"), x -> {
+            if (x == null || a.isFinishing()) return;
+            long id = x.optLong("id");
+            if (id <= Prefs.p.getLong("annSeen", 0) || x.optString("text").isEmpty()) return;
+            new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("From the Rakumi team")
+                    .setMessage(x.optString("text"))
+                    .setPositiveButton("OK", (d, w) -> Prefs.p.edit().putLong("annSeen", id).apply())
+                    .setOnCancelListener(d -> Prefs.p.edit().putLong("annSeen", id).apply())
+                    .show();
+        }, e -> {});
+    }
+
     /** Called when the app comes back to the front: carries on with an update that was waiting for permission. */
     public static void resume(Activity a) {
         if (pending == null || busy) return;
