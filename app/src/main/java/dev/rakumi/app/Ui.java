@@ -52,7 +52,7 @@ public final class Ui {
         density = a.getResources().getDisplayMetrics().density;
         UiModeManager m = (UiModeManager) a.getSystemService(Context.UI_MODE_SERVICE);
         tv = m != null && m.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
-        Prefs.init(a); Store.init(a); Images.init(a); Music.init(a); Account.init(a);
+        Prefs.init(a); Store.init(a); Images.init(a); Music.init(a); Account.init(a); Sync.init(a);
         Theme.apply(a);
         a.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));
         edgeToEdge(a);

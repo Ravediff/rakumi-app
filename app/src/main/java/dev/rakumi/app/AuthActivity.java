@@ -11,6 +11,7 @@ public class AuthActivity extends Activity {
         super.onCreate(saved);
         Ui.init(this);
         Account.finish(this, () -> {
+            Sync.first();
             startActivity(new Intent(this, SocialActivity.class).putExtra("page", "chats.html").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
             finish();
         });

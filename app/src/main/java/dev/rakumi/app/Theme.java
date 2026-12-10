@@ -40,7 +40,9 @@ public final class Theme {
     }
     static final String[] NAMES = {"Midnight", "Sakura", "Ocean", "Forest", "Dusk", "Ember", "Frost", "Neon", "Gold", "AMOLED black", "Daylight", "Blossom", "Mint", "Paper"};
 
-    static void init(Context c) { if (p == null) p = c.getApplicationContext().getSharedPreferences("theme", Context.MODE_PRIVATE); }
+    /** Any change to the look is noted for sync (so the newest theme wins on the website too). */
+    static void init(Context c) { if (p == null) { p = c.getApplicationContext().getSharedPreferences("theme", Context.MODE_PRIVATE); p.registerOnSharedPreferenceChangeListener(WATCH); } }
+    static final SharedPreferences.OnSharedPreferenceChangeListener WATCH = (sp, k) -> Sync.themeChanged();
 
     public static String get(String k, String def) { return p == null ? def : p.getString(k, def); }
     public static int getInt(String k, int def) { return p == null ? def : p.getInt(k, def); }

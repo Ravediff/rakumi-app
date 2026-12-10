@@ -228,7 +228,10 @@ public final class Api {
     }
 
     // ---------- Every reading source (same as the website) ----------
-    public static final String WC = "weebcentral", WT = "webtoonclub", NB = "novelbuddy", MW = "mangaworld";
+    public static final String WC = "weebcentral", WT = "webtoonclub", NB = "novelbuddy", MW = "mangaworld", MR = "mangaread";
+    /** A MangaRead chapter page. Shown as MangaRead's own page inside the reader (their images only show on their pages). */
+    public static final Pattern MR_CH = Pattern.compile("^https://www\\.mangaread\\.org/manga/[a-z0-9-]{1,120}/[a-z0-9-]{1,80}/$");
+    public static boolean isPage(String src) { return MR.equals(src); }
     public static final Pattern MW_IMG = Pattern.compile("^https://cdn\\.mangaworld\\.me/chapters/[\\w./-]{1,300}\\.(?:jpe?g|png|webp|avif)$");
     static final Pattern MW_SID = Pattern.compile("^\\d{1,7}\\.[a-z0-9][a-z0-9-]{0,149}$"), HEX24 = Pattern.compile("^[0-9a-f]{24}$");
     public static final Pattern WT_IMG = Pattern.compile("^https://webtoonclub\\.com/uploads/chapters/\\d+/\\d+/[\\w.-]+$");
@@ -237,7 +240,7 @@ public final class Api {
     static final Pattern CH_NUM = Pattern.compile("(?i)(?:chapter|ch\\.?)\\s*(\\d+(?:\\.\\d+)?)");
 
     public static String sourceName(String src) {
-        return WT.equals(src) ? "WebtoonClub" : NB.equals(src) ? "NovelBuddy" : MW.equals(src) ? "MangaWorld (Italiano)" : "WeebCentral";
+        return WT.equals(src) ? "WebtoonClub" : NB.equals(src) ? "NovelBuddy" : MW.equals(src) ? "MangaWorld (Italiano)" : MR.equals(src) ? "MangaRead" : "WeebCentral";
     }
     public static boolean isText(String src) { return NB.equals(src); }
 
@@ -270,7 +273,7 @@ public final class Api {
         int tries = 0;
         for (String q : names(m)) {
             if (tries++ >= 3 || hit != null) break;
-            JSONArray res = Net.proxy((WT.equals(src) ? "/wt/search?title=" : MW.equals(src) ? "/mw/search?title=" : "/nb/search?title=") + Net.enc(q)).optJSONArray("results");
+            JSONArray res = Net.proxy((WT.equals(src) ? "/wt/search?title=" : MW.equals(src) ? "/mw/search?title=" : MR.equals(src) ? "/mr/search?title=" : "/nb/search?title=") + Net.enc(q)).optJSONArray("results");
             if (res == null) continue;
             List<JSONObject> rows = new ArrayList<>();
             for (int i = 0; i < res.length(); i++) rows.add(res.getJSONObject(i));
@@ -287,8 +290,8 @@ public final class Api {
             int i = pick(want, titles);
             if (i < 0) continue;
             JSONObject r = rows.get(i);
-            String id = WT.equals(src) || MW.equals(src) ? r.optString("id") : r.optString("id") + "." + r.optString("slug");
-            if (WT.equals(src) ? SLUG.matcher(id).matches() : MW.equals(src) ? MW_SID.matcher(id).matches() : NB_SID.matcher(id).matches()) hit = id;
+            String id = MR.equals(src) ? r.optString("slug") : WT.equals(src) || MW.equals(src) ? r.optString("id") : r.optString("id") + "." + r.optString("slug");
+            if (MR.equals(src) ? SLUG.matcher(id).matches() : WT.equals(src) ? SLUG.matcher(id).matches() : MW.equals(src) ? MW_SID.matcher(id).matches() : NB_SID.matcher(id).matches()) hit = id;
         }
         Store.srcId(src, m.id, hit);
         return hit;
@@ -298,6 +301,23 @@ public final class Api {
     public static List<Chapter> chapters(String src, String sid) throws Exception {
         if (WC.equals(src)) return chapters(sid);
         List<Chapter> out = new ArrayList<>();
+        if (MR.equals(src)) {
+            JSONArray a = Net.proxy("/mr/manga/" + Net.enc(sid)).optJSONArray("chapters");
+            if (a == null) return out;
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject c = a.getJSONObject(i);
+                Chapter ch = new Chapter();
+                ch.id = c.optString("url");
+                if (!MR_CH.matcher(ch.id).matches()) continue;
+                String n = c.optString("chapter", "");
+                try { double d = Double.parseDouble(n); ch.chapter = d == Math.floor(d) ? String.valueOf((long) d) : String.valueOf(d); } catch (Exception e) { ch.chapter = n; }
+                ch.title = c.optString("label", "").replaceFirst("(?i)^(vol\\.?\\s*[\\w.]+\\s*)?(chapter|ch\\.?)\\s*[\\d.]+\\s*[:\\-–—]?\\s*", "").trim();
+                try { ch.at = java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG, java.util.Locale.US).parse(c.optString("date")).getTime(); } catch (Exception e) { ch.at = 0; }
+                out.add(ch);
+            }
+            java.util.Collections.reverse(out);
+            return out;
+        }
         boolean nb = NB.equals(src), mw = MW.equals(src);
         JSONArray a = Net.proxy(nb ? "/nb/novel/" + Net.enc(sid.split("\\.")[0]) : mw ? "/mw/manga/" + sid.replace('.', '/') : "/wt/series/" + Net.enc(sid)).optJSONArray("chapters");
         if (a == null) return out;
@@ -342,6 +362,7 @@ public final class Api {
     public static List<String> pages(String src, String sid, String cid) throws Exception {
         if (WC.equals(src)) return pages(cid);
         List<String> out = new ArrayList<>();
+        if (MR.equals(src)) { if (MR_CH.matcher(cid).matches()) out.add(cid); return out; }
         if (NB.equals(src)) {
             String slug = sid.substring(sid.indexOf('.') + 1);
             JSONArray a = Net.proxy("/nb/chapter/" + Net.enc(slug) + "/" + Net.enc(cid)).optJSONArray("paragraphs");

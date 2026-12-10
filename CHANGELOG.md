@@ -1,5 +1,15 @@
 # Patch notes
 
+## v1.8 — 10 December 2026
+
+One account everywhere, more ways to read, and an ad blocker.
+
+- **Sync with the website:** signed in with your Rakumi account, your lists, favourites, reading and watching progress, history and theme stay the same on the app and the website. Changes on either side are merged item by item.
+- **Pick the server and source on each page:** anime pages have Server and Audio boxes above the episodes; manga pages have a Source box to read from MangaWorld, WeebCentral, WebtoonClub or MangaRead, remembered per title.
+- **MangaRead:** chapters open as MangaRead's own page inside the reader, with chapter buttons and tracking.
+- **Ad blocker:** blocks ads, pop-ups and trackers in the video players, Live and MangaRead pages. Switch it in **Settings → Playback → Block ads**.
+- **Social screen:** a cleaner header with tab icons, and the navigation bar stays on screen.
+
 ## v1.7 — 10 December 2026
 
 Italian chapters and subtitles, and smarter reading progress.

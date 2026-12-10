@@ -64,7 +64,7 @@ public class ReaderActivity extends Activity {
         if (media == null) { finish(); return; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         String s0 = getIntent().getStringExtra("src");
-        if (Api.WT.equals(s0) || Api.NB.equals(s0) || Api.MW.equals(s0)) src = s0;
+        if (Api.WT.equals(s0) || Api.NB.equals(s0) || Api.MW.equals(s0) || Api.MR.equals(s0)) src = s0;
         text = Api.isText(src);
         sid = getIntent().getStringExtra("sid");
         cid = getIntent().getStringExtra("cid");
@@ -160,6 +160,7 @@ public class ReaderActivity extends Activity {
 
     /** Shows or hides both bars (and the system bars with them). */
     void bars(boolean on) {
+        if (!on && site != null && site.getParent() != null) return;   // MangaRead pages keep the bars
         Net.MAIN.removeCallbacks(hideBars);
         barsOn = on;
         topBar.animate().translationY(on ? 0 : -topBar.getHeight() - 10).setDuration(200).start();
@@ -199,6 +200,12 @@ public class ReaderActivity extends Activity {
             if (!chapterId.equals(cid)) return;
             if (p.isEmpty()) { message("This chapter has no pages."); return; }
             pages = p;
+            if (Api.isPage(src)) {
+                sitePage(p.get(0));
+                // The site's page can't tell us you reached the end: opening the chapter counts as reading it.
+                if (c != null) { Store.saveReading(media, src, sid, c.id, c.chapter); done(); Net.MAIN.removeCallbacks(beat); Net.MAIN.post(beat); }
+                return;
+            }
             seek.setMax(text ? 100 : pages.size() - 1);
             layout(0);
             peek();
@@ -208,6 +215,39 @@ public class ReaderActivity extends Activity {
             JSONObject t = Store.track("manga", media.id);
             if (t == null || "planning".equals(t.optString("status"))) Store.setStatus(media, "current");
         }, e -> message("Couldn't load this chapter. Check your connection."));
+    }
+
+    @Override public void onBackPressed() { if (site != null && site.getParent() != null && site.canGoBack()) site.goBack(); else super.onBackPressed(); }
+    @Override protected void onDestroy() { if (site != null) { site.loadUrl("about:blank"); site.destroy(); } super.onDestroy(); }
+
+    /** MangaRead: their chapter page (their site, images and ads) under the reader's bars, which stay on screen. */
+    android.webkit.WebView site;
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    void sitePage(String url) {
+        body.removeAllViews();
+        modeBtn.setVisibility(View.GONE); seek.setVisibility(View.INVISIBLE); pageText.setText("MangaRead");
+        if (site == null) {
+            site = new android.webkit.WebView(this);
+            site.getSettings().setJavaScriptEnabled(true);
+            site.getSettings().setDomStorageEnabled(true);
+            site.getSettings().setJavaScriptCanOpenWindowsAutomatically(false);
+            site.setWebViewClient(new android.webkit.WebViewClient() {
+                @Override public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView v, android.webkit.WebResourceRequest r) { return AdBlock.check(r); }
+                @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView v, android.webkit.WebResourceRequest r) {
+                    String host = r.getUrl().getHost() == null ? "" : r.getUrl().getHost();
+                    if (host.equals("www.mangaread.org") || host.equals("mangaread.org")) return false;
+                    // Other links open in the browser, only when you tap them (not pages that send you away by themselves).
+                    if (r.hasGesture()) { try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignored) {} }
+                    return true;
+                }
+            });
+        }
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH);
+        body.addView(site, lp);
+        Runnable fit = () -> { lp.topMargin = topBar.getHeight(); lp.bottomMargin = bottomBar.getHeight(); site.setLayoutParams(lp); };
+        topBar.post(fit);
+        site.loadUrl(url);
+        bars(true);
     }
 
     /** While a chapter is open and in front: tell the team's Live view, once a minute. */

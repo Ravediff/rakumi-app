@@ -185,6 +185,7 @@ public class LiveActivity extends Activity {
         s.setUserAgentString(s.getUserAgentString().replace("; wv", ""));
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return r.isForMainFrame(); }
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return AdBlock.check(r); }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onShowCustomView(View v, CustomViewCallback cb) {

@@ -32,7 +32,7 @@ public final class Store {
     }
 
     static JSONObject obj(String k) { try { return new JSONObject(p.getString(k, "{}")); } catch (Exception e) { return new JSONObject(); } }
-    static void save(String k, Object v) { p.edit().putString(k, v.toString()).apply(); }
+    static void save(String k, Object v) { p.edit().putString(k, v.toString()).apply(); Sync.dirty(); }
     static String key(Media m) { return m.kind() + ":" + m.id; }
     static String key(String kind, int id) { return kind + ":" + id; }
 
@@ -168,7 +168,11 @@ public final class Store {
     public static void addHistory(Media m, String what) {
         try {
             JSONArray next = new JSONArray();
-            next.put(m.slim().put("what", what).put("at", now()));
+            JSONObject h = m.slim().put("what", what).put("at", now());
+            // The episode or chapter as its own field too, as the website keeps it (for sync).
+            if (what.startsWith("Episode ")) { try { h.put("ep", Integer.parseInt(what.substring(8).trim())); } catch (Exception e) { h.put("ep", what.substring(8).trim()); } }
+            else if (what.startsWith("Chapter ")) h.put("chapter", what.substring(8).trim());
+            next.put(h);
             for (int i = 0; i < history.length() && i < 999; i++) next.put(history.get(i));
             history = next;
             save("history", history);

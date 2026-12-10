@@ -62,6 +62,12 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         Ui.init(this);
         Account.track(this);
+        // Library or theme changed by a sync with the website: redraw what shows it.
+        Sync.listener = theme -> {
+            if (isFinishing()) return;
+            if (theme) { Ui.init(this); themeSig = Theme.code(); java.util.Arrays.fill(pages, null); build(); return; }
+            int s = shown; java.util.Arrays.fill(pages, null); shown = -1; show(s < 0 ? 0 : s);
+        };
         build();
         openLink(getIntent());
         Net.MAIN.postDelayed(() -> { if (!isFinishing()) Updates.check(this, false); }, 2500);
@@ -165,6 +171,9 @@ public class MainActivity extends Activity {
      * and chats, friends, playlists and profiles in the Social screen.
      */
     void openLink(Intent i) {
+        // From the Social screen's bar: switch to that tab.
+        int want = i == null ? -1 : i.getIntExtra("tab", -1);
+        if (want >= 0 && want < TABS.length && nav != null) { i.removeExtra("tab"); show(want); return; }
         Uri u = i == null ? null : i.getData();
         if (u == null) return;
         String path = u.getPath() == null ? "" : u.getPath();
@@ -191,6 +200,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Updates.resume(this);
+        Sync.check();
         // Back from the Theme studio with a new look: redraw everything in it.
         if (!themeSig.equals(Theme.code())) { Ui.init(this); Arrays.fill(pages, null); build(); return; }
         if (shown == 3) { pages[3] = null; shown = -1; show(3); }
@@ -696,6 +706,8 @@ public class MainActivity extends Activity {
         option(play, "First video server", "Where episodes start.", names, cur, i -> Prefs.server(Servers.ORDER[i]));
         option(play, "Switch servers automatically", "If a server doesn't load, try the next one.", new String[]{"On", "Off"},
                 Prefs.autoFailover() ? 0 : 1, i -> Prefs.autoFailover(i == 0));
+        option(play, "Block ads", "Stops ads, pop-ups and trackers inside the video players and MangaRead pages.", new String[]{"On", "Off"},
+                Prefs.adBlock() ? 0 : 1, i -> Prefs.adBlock(i == 0));
         LinearLayout read = section(col, "Reading");
         option(read, "Chapter language", "Italian chapters come from MangaWorld; English ones when a title isn't there.", new String[]{"English", "Italiano"},
                 "it".equals(Prefs.readLang()) ? 1 : 0, i -> Prefs.readLang(i == 1 ? "it" : "en"));

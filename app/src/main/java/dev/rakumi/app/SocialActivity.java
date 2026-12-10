@@ -30,6 +30,7 @@ import org.json.JSONObject;
  */
 public class SocialActivity extends Activity {
     static final String[][] TABS = {{"Chats", "chats.html"}, {"Friends", "friends.html"}, {"Playlists", "lists.html"}, {"Profile", "profile.html"}, {"Forum", "forum.html"}};
+    static final int[] TAB_ICONS = {R.drawable.ic_chat, R.drawable.ic_heart_outline, R.drawable.ic_library, R.drawable.ic_person, R.drawable.ic_info};
     static final int FILE = 41;
 
     WebView web;
@@ -46,21 +47,28 @@ public class SocialActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         Ui.init(this);
+        boolean wide = Ui.wide(this);
         LinearLayout root = Ui.col(this);
         root.setBackgroundColor(Ui.BG);
 
-        LinearLayout head = Ui.row(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(Ui.dp(8), Ui.dp(6), Ui.dp(8), Ui.dp(6));
-        android.widget.ImageView back = Ui.iconButton(this, R.drawable.ic_back, Ui.TEXT, Ui.SURFACE2, v -> finish());
-        back.setContentDescription("Back");
-        head.addView(back);
+        // A title and the sections as tabs with icons; no back arrow: the app's bar below takes you anywhere.
+        LinearLayout head = Ui.col(this);
+        head.setPadding(Ui.dp(16), Ui.dp(14), Ui.dp(16), Ui.dp(10));
+        LinearLayout titleRow = Ui.row(this);
+        titleRow.addView(Ui.heading(this, "Social", 26), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        if (Account.signedIn()) titleRow.addView(Ui.text(this, Account.name(), 13, Ui.MUTED, true));
+        head.addView(titleRow, Ui.lp(Ui.MATCH, Ui.WRAP));
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
+        hs.setClipToPadding(false);
         tabs = Ui.row(this);
         hs.addView(tabs);
-        head.addView(hs, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        head.addView(hs, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(12), 0, 0));
+        head.setBackgroundColor(Ui.BG);
         root.addView(head, Ui.lp(Ui.MATCH, Ui.WRAP));
+        View line = new View(this);
+        line.setBackgroundColor(Ui.LINE);
+        root.addView(line, Ui.lp(Ui.MATCH, 1));
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setIndeterminate(true);
         bar.setVisibility(View.GONE);
@@ -89,8 +97,24 @@ public class SocialActivity extends Activity {
             }
         });
         root.addView(web, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
-        setContentView(root);
-        Ui.pad(root, true, true, true, true);
+        // The app's own navigation stays on screen here too, with Social lit.
+        LinearLayout nav = navBar(wide);
+        LinearLayout outer;
+        if (wide) {
+            outer = Ui.row(this);
+            outer.addView(nav, new LinearLayout.LayoutParams(Ui.WRAP, Ui.MATCH));
+            outer.addView(root, new LinearLayout.LayoutParams(0, Ui.MATCH, 1));
+            Ui.pad(nav, true, true, false, true);
+            Ui.pad(root, false, true, true, true);
+        } else {
+            outer = Ui.col(this);
+            outer.addView(root, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
+            outer.addView(nav, Ui.lp(Ui.MATCH, Ui.WRAP));
+            Ui.pad(root, true, true, true, false);
+            Ui.pad(nav, true, false, true, true);
+        }
+        outer.setBackgroundColor(Ui.BG);
+        setContentView(outer);
         String page = getIntent().getStringExtra("page");
         web.loadUrl(Net.SITE + "/other/" + (page == null || page.isEmpty() ? "chats.html" : page));
     }
@@ -98,11 +122,55 @@ public class SocialActivity extends Activity {
     void paintTabs(String url) {
         tabs.removeAllViews();
         String path = Uri.parse(url).getPath();
-        for (String[] t : TABS) {
+        for (int i = 0; i < TABS.length; i++) {
+            String[] t = TABS[i];
             boolean on = path != null && path.contains(t[1].replace(".html", ""));
-            TextView c = Ui.chip(this, t[0], on, v -> web.loadUrl(Net.SITE + "/other/" + t[1]));
-            tabs.addView(c, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(6), 0, 0, 0));
+            LinearLayout c = Ui.row(this);
+            c.setPadding(Ui.dp(12), Ui.dp(8), Ui.dp(16), Ui.dp(8));
+            c.setMinimumHeight(Ui.dp(38));
+            c.setBackground(on ? Ui.accentButton(99) : Ui.focusable(Ui.SURFACE2, 99));
+            c.setFocusable(true);
+            c.setClickable(true);
+            c.addView(Ui.icon(this, TAB_ICONS[i], on ? Color.WHITE : Ui.MUTED), Ui.lp(Ui.dp(18), Ui.dp(18), 0, 0, Ui.dp(7), 0));
+            c.addView(Ui.text(this, t[0], 13, on ? Color.WHITE : Ui.TEXT, true));
+            c.setOnClickListener(v -> web.loadUrl(Net.SITE + "/other/" + t[1]));
+            tabs.addView(c, Ui.lp(Ui.WRAP, Ui.WRAP, i == 0 ? 0 : Ui.dp(8), 0, 0, 0));
         }
+    }
+
+    /** The same bar as the main screen: Home, Search, Library, Social (here) and Settings. */
+    LinearLayout navBar(boolean wide) {
+        LinearLayout nav = wide ? Ui.col(this) : Ui.row(this);
+        nav.setBackgroundColor(wide ? Ui.SURFACE : Ui.bgA(0xF7));
+        if (wide) { nav.setGravity(Gravity.CENTER_HORIZONTAL); nav.setPadding(Ui.dp(6), Ui.dp(14), Ui.dp(6), Ui.dp(14)); }
+        else nav.setPadding(Ui.dp(6), Ui.dp(8), Ui.dp(6), Ui.dp(8));
+        String[] names = {"Home", "Search", "Library", "Social", "Settings"};
+        int[] icons = {R.drawable.ic_home, R.drawable.ic_search, R.drawable.ic_library, R.drawable.ic_chat, R.drawable.ic_settings};
+        int[] tabOf = {0, 1, 2, -1, 3};
+        for (int i = 0; i < names.length; i++) {
+            final int tab = tabOf[i];
+            boolean on = tab < 0;
+            LinearLayout b = Ui.col(this);
+            b.setGravity(Gravity.CENTER);
+            b.setPadding(0, Ui.dp(4), 0, Ui.dp(4));
+            b.setBackground(Ui.focusable(Color.TRANSPARENT, 16));
+            b.setFocusable(true);
+            b.setClickable(true);
+            FrameLayout pill = new FrameLayout(this);
+            if (on) pill.setBackground(Ui.round(0x33000000 | (Ui.ACCENT & 0xFFFFFF), 99));
+            pill.addView(Ui.icon(this, icons[i], on ? Ui.ACCENT : Ui.MUTED), new FrameLayout.LayoutParams(Ui.dp(22), Ui.dp(22), Gravity.CENTER));
+            b.addView(pill, Ui.lp(Ui.dp(56), Ui.dp(30)));
+            b.addView(Ui.text(this, names[i], 11, on ? Ui.TEXT : Ui.FAINT, true), Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(4), 0, 0));
+            b.setOnClickListener(v -> {
+                if (tab < 0) { web.loadUrl(Net.SITE + "/other/chats.html"); return; }
+                startActivity(new Intent(this, MainActivity.class).putExtra("tab", tab).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                finish();
+                overridePendingTransition(0, 0);
+            });
+            if (wide) nav.addView(b, Ui.lp(Ui.dp(72), Ui.WRAP, 0, Ui.dp(4), 0, Ui.dp(4)));
+            else nav.addView(b, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        }
+        return nav;
     }
 
     /** Site links: watch / details / reader open in the app; other Rakumi pages stay here; the rest go to the browser. */

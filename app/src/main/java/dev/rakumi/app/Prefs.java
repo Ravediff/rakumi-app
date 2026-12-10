@@ -41,6 +41,10 @@ public final class Prefs {
     public static int novelSize() { return p.getInt("novelSize", 18); }
     public static void novelSize(int v) { p.edit().putInt("novelSize", v).apply(); }
 
+    /** Block ads and trackers in the players, Live and MangaRead pages. */
+    public static boolean adBlock() { return p == null || p.getBoolean("adBlock", true); }
+    public static void adBlock(boolean v) { p.edit().putBoolean("adBlock", v).apply(); }
+
     public static boolean autoFailover() { return p.getBoolean("autoFailover", true); }
     public static void autoFailover(boolean v) { p.edit().putBoolean("autoFailover", v).apply(); }
 

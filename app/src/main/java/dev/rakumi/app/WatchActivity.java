@@ -142,6 +142,7 @@ public class WatchActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             // The wrapper page never navigates away; embeds that try to redirect the top page are ignored.
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return r.isForMainFrame(); }
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return AdBlock.check(r); }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onShowCustomView(View view, CustomViewCallback cb) {

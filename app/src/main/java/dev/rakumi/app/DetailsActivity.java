@@ -307,6 +307,19 @@ public class DetailsActivity extends Activity {
         h.addView(t, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(18), Ui.dp(22), Ui.dp(18), 0));
         listNote = Ui.text(this, manga ? (chaptersLoading || chapters.isEmpty() ? "Loading chapters…" : "") : "", 13, Ui.FAINT, false);
         h.addView(listNote, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(18), Ui.dp(6), Ui.dp(18), Ui.dp(10)));
+        // Pick where it plays or reads from, right here (the player and reader start with it).
+        LinearLayout picks = Ui.row(this);
+        if (!manga) {
+            serverValue = new TextView[1]; audioValue = new TextView[1];
+            picks.addView(pickBox("SERVER", Servers.label(Prefs.server()), serverValue, v -> pickServer()), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+            picks.addView(Ui.gap(this, 10));
+            picks.addView(pickBox("AUDIO", "en".equals(Prefs.audio()) ? "English dub" : "Japanese · subs", audioValue, v -> pickAudio()), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+            h.addView(picks, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(16), 0, Ui.dp(16), Ui.dp(12)));
+        } else if (!"NOVEL".equals(m.format)) {
+            sourceValue = new TextView[1];
+            picks.addView(pickBox("SOURCE", chapters.isEmpty() ? "Finding chapters…" : Api.sourceName(src), sourceValue, v -> pickSource()), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+            h.addView(picks, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(16), 0, Ui.dp(16), Ui.dp(12)));
+        }
         if (manga) {
             LinearLayout field = Ui.row(this);
             field.setBackground(Ui.round(Ui.SURFACE2, 99));
@@ -329,6 +342,58 @@ public class DetailsActivity extends Activity {
             field.addView(go, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
             h.addView(field, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(16), 0, Ui.dp(16), Ui.dp(10)));
         }
+    }
+
+    TextView[] serverValue, audioValue, sourceValue;
+    /** A labelled box that opens a choice (value[0] is its text, to update later). */
+    View pickBox(String label, String value, TextView[] out, View.OnClickListener l) {
+        LinearLayout box = Ui.row(this);
+        box.setBackground(Ui.focusable(Ui.SURFACE2, 12));
+        box.setPadding(Ui.dp(14), Ui.dp(10), Ui.dp(10), Ui.dp(10));
+        box.setFocusable(true);
+        box.setClickable(true);
+        box.setOnClickListener(l);
+        LinearLayout c = Ui.col(this);
+        TextView a = Ui.text(this, label, 10, Ui.ACCENT, true);
+        a.setLetterSpacing(0.1f);
+        TextView b = Ui.text(this, value, 14, Ui.TEXT, true);
+        b.setSingleLine(true);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        out[0] = b;
+        c.addView(a); c.addView(b, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(2), 0, 0));
+        box.addView(c, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        box.addView(Ui.icon(this, R.drawable.ic_down, Ui.MUTED), Ui.lp(Ui.dp(20), Ui.dp(20)));
+        return box;
+    }
+    void pickServer() {
+        String[] labels = new String[Servers.ORDER.length];
+        int at = 0;
+        for (int i = 0; i < labels.length; i++) { String k = Servers.ORDER[i]; labels[i] = Servers.label(k) + "  —  " + Servers.note(k); if (k.equals(Prefs.server())) at = i; }
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Server")
+            .setSingleChoiceItems(labels, at, (d, i) -> { d.dismiss(); Prefs.server(Servers.ORDER[i]); if (serverValue != null) serverValue[0].setText(Servers.label(Servers.ORDER[i])); }).show();
+    }
+    void pickAudio() {
+        String[] labels = {"Japanese · subtitles", "English dub"};
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Audio")
+            .setSingleChoiceItems(labels, "en".equals(Prefs.audio()) ? 1 : 0, (d, i) -> { d.dismiss(); Prefs.audio(i == 1 ? "en" : "ja"); if (audioValue != null) audioValue[0].setText(i == 1 ? "English dub" : "Japanese · subs"); }).show();
+    }
+    /** Manga: read from another site. Remembered for this title. */
+    static final String[] MANGA_SOURCES = {Api.MW, Api.WC, Api.WT, Api.MR};
+    String picked() { return Prefs.p.getString("srcPick:" + m.id, null); }
+    void pickSource() {
+        String[] labels = new String[MANGA_SOURCES.length];
+        int at = -1;
+        for (int i = 0; i < labels.length; i++) { labels[i] = Api.sourceName(MANGA_SOURCES[i]) + (Api.MR.equals(MANGA_SOURCES[i]) ? "  —  their page, in the app" : ""); if (MANGA_SOURCES[i].equals(src) && !chapters.isEmpty()) at = i; }
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Read from")
+            .setSingleChoiceItems(labels, at, (d, i) -> {
+                d.dismiss();
+                Prefs.p.edit().putString("srcPick:" + m.id, MANGA_SOURCES[i]).apply();
+                chapters = new java.util.ArrayList<>();
+                if (sourceValue != null) sourceValue[0].setText("Finding chapters…");
+                listNote.setText("Loading chapters…");
+                fillRows();
+                loadChapters();
+            }).show();
     }
 
     /** Main button: next episode / continue reading / read from chapter 1. Plus the heart and list status. */
@@ -401,12 +466,16 @@ public class DetailsActivity extends Activity {
         JSONObject last = Store.reading(m.id);
         if ("NOVEL".equals(m.format)) order.add(Api.NB);
         else {
+            String pick = picked();
+            if (pick != null && java.util.Arrays.asList(MANGA_SOURCES).contains(pick)) order.add(pick);
             String was = last == null ? "" : last.optString("src", Api.WC);
-            if (Api.WT.equals(was) || Api.MW.equals(was)) order.add(was);
+            if ((Api.WT.equals(was) || Api.MW.equals(was) || Api.MR.equals(was)) && !order.contains(was)) order.add(was);
             // Italian chapters (MangaWorld) first when reading in Italian, English sources after.
             if ("it".equals(Prefs.readLang()) && !order.contains(Api.MW)) order.add(Api.MW);
-            order.add(Api.WC);
+            if (!order.contains(Api.WC)) order.add(Api.WC);
             if (!order.contains(Api.WT)) order.add(Api.WT);
+            // MangaRead last: its chapters show as MangaRead's own page in the reader.
+            if (!order.contains(Api.MR)) order.add(Api.MR);
         }
         Net.bg(() -> {
             for (String k : order) {
@@ -424,6 +493,9 @@ public class DetailsActivity extends Activity {
             if (c == null || c.isEmpty()) { listNote.setText("No chapters to read in the app for this title yet."); return; }
             chapters = c;
             listNote.setText(c.size() + " chapters · from " + Api.sourceName(src));
+            if (sourceValue != null) sourceValue[0].setText(Api.sourceName(src));
+            String pick = picked();
+            if (pick != null && !pick.equals(src)) Ui.toast(this, "Not on " + Api.sourceName(pick) + " · showing " + Api.sourceName(src));
             fillRows();
             paintActions();
         }, e -> {
