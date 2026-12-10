@@ -44,6 +44,8 @@ public final class Prefs {
     /** Block ads and trackers in the players, Live and MangaRead pages. */
     public static boolean adBlock() { return p == null || p.getBoolean("adBlock", true); }
     public static void adBlock(boolean v) { p.edit().putBoolean("adBlock", v).apply(); }
+    public static boolean heroTrailers() { return p == null || p.getBoolean("heroTrailers", true); }
+    public static void heroTrailers(boolean v) { p.edit().putBoolean("heroTrailers", v).apply(); }
 
     public static boolean autoFailover() { return p.getBoolean("autoFailover", true); }
     public static void autoFailover(boolean v) { p.edit().putBoolean("autoFailover", v).apply(); }

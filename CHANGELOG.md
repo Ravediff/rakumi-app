@@ -1,5 +1,13 @@
 # Patch notes
 
+## v1.8.1 — 10 December 2026
+
+A small update to Home.
+
+- **Trailer on the banner:** the featured anime's trailer plays muted behind the Home banner, with a button to turn the sound on. Switch it in **Settings → Watching → Trailers on Home**.
+- **Top on Rakumi:** a ranked list of the anime watched most on Rakumi today, this week and this month.
+- **Online now:** how many people are on Rakumi, under the logo.
+
 ## v1.8 — 10 December 2026
 
 One account everywhere, more ways to read, and an ad blocker.

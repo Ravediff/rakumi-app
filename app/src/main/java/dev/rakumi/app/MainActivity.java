@@ -206,6 +206,7 @@ public class MainActivity extends Activity {
         if (shown == 3) { pages[3] = null; shown = -1; show(3); }
         // Progress may have changed in the reader or player: rebuild what shows it.
         if (shown == 0 && pages[0] != null) refreshContinue();
+        if (shown == 0 && pages[0] != null && trailerView == null) armTrailer();
         if (shown == 2) { pages[2] = null; shown = -1; show(2); }
     }
 
@@ -230,6 +231,7 @@ public class MainActivity extends Activity {
     void show(int k) {
         if (k == shown) return;
         tab = shown = k;
+        if (k != 0) dropTrailer(); else if (trailerView == null && heroPick != null) armTrailer();
         int n = 0;
         for (int i = 0; i < nav.getChildCount(); i++) {
             View c = nav.getChildAt(i);
@@ -349,6 +351,120 @@ public class MainActivity extends Activity {
         d.show();
     }
 
+    // ---------- Rakumi's pulse: online count and most-played anime (same data as the website) ----------
+    static JSONObject PULSE;
+    static long PULSE_AT;
+    TextView onlineTv;
+    String topPeriod = "week";
+
+    void withPulse(Net.Done<JSONObject> use) {
+        if (PULSE != null && System.currentTimeMillis() - PULSE_AT < 60_000) { use.ok(PULSE); return; }
+        Net.bg(() -> Account.call("pulse", null, false), d -> { PULSE = d; PULSE_AT = System.currentTimeMillis(); use.ok(d); }, e -> {});
+    }
+
+    void showOnline(JSONObject d) {
+        if (onlineTv == null) return;
+        int n = d.optInt("online"), w = d.optInt("watching");
+        if (n <= 0) { onlineTv.setVisibility(View.GONE); return; }
+        android.text.SpannableString sp = new android.text.SpannableString("● " + n + " online" + (w > 0 && Ui.screenW(this) >= Ui.dp(420) ? " · " + w + " watching" : ""));
+        sp.setSpan(new android.text.style.ForegroundColorSpan(0xFF4ADE80), 0, 1, 0);
+        onlineTv.setText(sp);
+        onlineTv.setVisibility(View.VISIBLE);
+    }
+
+    /** "Top on Rakumi": a ranked list (not another shelf) of the anime played most on Rakumi. */
+    void rakumiTop() {
+        LinearLayout box = Ui.col(this);
+        homeList.addView(box, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(16), Ui.dp(22), Ui.dp(16), 0));
+        LinearLayout head = Ui.row(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(Ui.heading(this, "Top on Rakumi", 18), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        LinearLayout seg = Ui.row(this);
+        seg.setBackground(Ui.round(Ui.SURFACE, 99));
+        seg.setPadding(Ui.dp(3), Ui.dp(3), Ui.dp(3), Ui.dp(3));
+        head.addView(seg);
+        box.addView(head);
+        LinearLayout list = Ui.col(this);
+        box.addView(list, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
+        Runnable[] draw = new Runnable[1];
+        draw[0] = () -> {
+            seg.removeAllViews();
+            String[][] ps = {{"day", "Today"}, {"week", "Week"}, {"month", "Month"}};
+            for (String[] p : ps) seg.addView(segment(p[1], p[0].equals(topPeriod), v -> { topPeriod = p[0]; draw[0].run(); }));
+            list.removeAllViews();
+            ProgressBar pb = new ProgressBar(this);
+            pb.setIndeterminateTintList(ColorStateList.valueOf(Ui.ACCENT));
+            list.addView(pb, Ui.lp(Ui.dp(28), Ui.dp(28), 0, Ui.dp(16), 0, Ui.dp(16)));
+            final String period = topPeriod;
+            withPulse(d -> {
+                org.json.JSONArray top = d.optJSONObject("top") == null ? null : d.optJSONObject("top").optJSONArray(period);
+                if (top == null || top.length() < 3) { if (period.equals(topPeriod)) { list.removeAllViews(); list.addView(Ui.text(this, "Not enough plays yet for this period.", 13, Ui.FAINT, false)); } return; }
+                java.util.List<Integer> ids = new java.util.ArrayList<>();
+                java.util.Map<Integer, Integer> plays = new java.util.HashMap<>();
+                for (int i = 0; i < Math.min(10, top.length()); i++) { org.json.JSONObject x = top.optJSONObject(i); if (x != null && x.optInt("i") > 0) { ids.add(x.optInt("i")); plays.put(x.optInt("i"), x.optInt("n")); } }
+                Net.bg(() -> {
+                    org.json.JSONArray a = new org.json.JSONArray();
+                    for (int id : ids) a.put(id);
+                    java.util.Map<Integer, Media> by = new java.util.HashMap<>();
+                    for (Media m : Api.list(Api.vars("ANIME", null).put("ids", a))) by.put(m.id, m);
+                    java.util.List<Media> out = new java.util.ArrayList<>();
+                    for (int id : ids) if (by.containsKey(id)) out.add(by.get(id));
+                    return out;
+                }, ms -> {
+                    if (!period.equals(topPeriod)) return;
+                    list.removeAllViews();
+                    int max = 1;
+                    for (Media m : ms) max = Math.max(max, plays.get(m.id));
+                    for (int i = 0; i < ms.size(); i++) list.addView(topRow(i + 1, ms.get(i), plays.get(ms.get(i).id), max), Ui.lp(Ui.MATCH, Ui.WRAP, 0, i == 0 ? 0 : Ui.dp(6), 0, 0));
+                }, e -> { if (period.equals(topPeriod)) { list.removeAllViews(); list.addView(Ui.retry(this, "Top on Rakumi didn't load.", draw[0])); } });
+            });
+        };
+        draw[0].run();
+    }
+
+    View topRow(int rank, Media m, int plays, int max) {
+        LinearLayout r = Ui.row(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(Ui.dp(6), Ui.dp(8), Ui.dp(14), Ui.dp(8));
+        r.setBackground(Ui.focusable(Ui.SURFACE, 14));
+        r.setFocusable(true); r.setClickable(true);
+        r.setOnClickListener(v -> Ui.openDetails(this, m));
+        int rc = rank == 1 ? 0xFFF5C451 : rank == 2 ? 0xFFC9D1DC : rank == 3 ? 0xFFE0975A : Ui.FAINT;
+        TextView num = Ui.text(this, String.valueOf(rank), 22, rc, true);
+        num.setGravity(Gravity.CENTER);
+        r.addView(num, Ui.lp(Ui.dp(38), Ui.WRAP));
+        ImageView img = new ImageView(this);
+        img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        img.setBackground(Ui.round(Ui.SURFACE2, 8));
+        img.setClipToOutline(true);
+        Images.load(img, m.cover, Ui.dp(44));
+        r.addView(img, Ui.lp(Ui.dp(44), Ui.dp(62)));
+        LinearLayout info = Ui.col(this);
+        TextView t = Ui.text(this, m.title, 14, Ui.TEXT, true);
+        t.setMaxLines(1); t.setEllipsize(TextUtils.TruncateAt.END);
+        info.addView(t);
+        TextView mt = Ui.text(this, m.meta(), 12, Ui.FAINT, false);
+        mt.setMaxLines(1); mt.setEllipsize(TextUtils.TruncateAt.END);
+        info.addView(mt);
+        FrameLayout bar = new FrameLayout(this);
+        bar.setBackground(Ui.round(Ui.SURFACE2, 2));
+        View fill = new View(this);
+        fill.setBackground(Ui.round(Ui.ACCENT, 2));
+        bar.addView(fill, new FrameLayout.LayoutParams(0, Ui.MATCH));
+        float frac = Math.max(0.06f, plays / (float) max);
+        bar.post(() -> { fill.getLayoutParams().width = Math.round(bar.getWidth() * frac); fill.requestLayout(); });
+        info.addView(bar, Ui.lp(Ui.MATCH, Ui.dp(4), 0, Ui.dp(6), 0, 0));
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(0, Ui.WRAP, 1);
+        ip.setMargins(Ui.dp(12), 0, Ui.dp(12), 0);
+        r.addView(info, ip);
+        LinearLayout pc = Ui.col(this);
+        pc.setGravity(Gravity.END);
+        pc.addView(Ui.text(this, String.valueOf(plays), 15, Ui.TEXT, true));
+        pc.addView(Ui.text(this, "plays", 11, Ui.FAINT, false));
+        r.addView(pc);
+        return r;
+    }
+
     View home() {
         ScrollView sc = new ScrollView(this);
         sc.setVerticalScrollBarEnabled(false);
@@ -367,6 +483,7 @@ public class MainActivity extends Activity {
             String season = mo < 3 ? "WINTER" : mo < 6 ? "SPRING" : mo < 9 ? "SUMMER" : "FALL";
             if (!homeManga) {
                 shelf("Trending anime", Api.vars("ANIME", "TRENDING_DESC"), true);
+                rakumiTop();
                 shelf("Popular this season", Api.vars("ANIME", "POPULARITY_DESC").put("season", season).put("year", c.get(Calendar.YEAR)), false);
                 shelf("Airing now", Api.vars("ANIME", "POPULARITY_DESC").put("status", "RELEASING"), false);
                 shelf("Top rated anime", Api.vars("ANIME", "SCORE_DESC"), false);
@@ -418,9 +535,18 @@ public class MainActivity extends Activity {
         LinearLayout top = Ui.row(this);
         top.setPadding(Ui.dp(18), Ui.dp(12), Ui.dp(18), 0);
         Ui.pad(top, false, true, false, false);
-        TextView logo = Ui.text(this, "RAKUMI", 22, Ui.TEXT, true);
-        logo.setLetterSpacing(0.18f);
-        top.addView(logo, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        LinearLayout brand = Ui.col(this);
+        boolean roomy = Ui.screenW(this) >= Ui.dp(420);
+        TextView logo = Ui.text(this, "RAKUMI", roomy ? 22 : 18, Ui.TEXT, true);
+        logo.setLetterSpacing(roomy ? 0.18f : 0.08f);
+        logo.setMaxLines(1);
+        logo.setAutoSizeTextTypeUniformWithConfiguration(11, roomy ? 22 : 18, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        brand.addView(logo, Ui.lp(Ui.MATCH, Ui.dp(roomy ? 30 : 26)));
+        onlineTv = Ui.text(this, "", 11, Ui.LIGHT ? Ui.MUTED : 0xDDFFFFFF, true);
+        onlineTv.setVisibility(View.GONE);
+        brand.addView(onlineTv);
+        top.addView(brand, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        withPulse(this::showOnline);
         LinearLayout seg = Ui.row(this);
         seg.setBackground(Ui.round(Ui.LIGHT ? 0xB3FFFFFF : 0x66000000, 99));
         seg.setPadding(Ui.dp(3), Ui.dp(3), Ui.dp(3), Ui.dp(3));
@@ -475,7 +601,75 @@ public class MainActivity extends Activity {
         btns.addView(Ui.button(this, R.drawable.ic_play, pick.manga ? "Read now" : "Watch now", true, v -> Ui.openDetails(this, pick)));
         btns.addView(Ui.button(this, R.drawable.ic_info, "Details", false, v -> Ui.openDetails(this, pick)), Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(10), 0, 0, 0));
         info.addView(btns, Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(14), 0, 0));
+        heroPick = pick;
+        armTrailer();
     }
+
+    // ---------- Muted trailer behind the home banner (like the website) ----------
+    Media heroPick;
+    android.webkit.WebView trailerView;
+    ImageView muteBtn;
+    boolean trailerMuted = true;
+    final android.os.Handler trailerH = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    void armTrailer() {
+        dropTrailer();
+        Media pick = heroPick;
+        if (hero == null || pick == null || pick.manga || pick.trailer.isEmpty() || !Prefs.heroTrailers()) return;
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        if (cm != null && cm.isActiveNetworkMetered() && cm.getRestrictBackgroundStatus() == android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED) return;
+        trailerH.postDelayed(() -> {
+            if (hero == null || heroPick != pick || trailerView != null || isFinishing()) return;
+            android.webkit.WebView w = new android.webkit.WebView(this);
+            w.setBackgroundColor(Color.TRANSPARENT);
+            w.setAlpha(0f);
+            w.setFocusable(false);
+            w.setVerticalScrollBarEnabled(false); w.setHorizontalScrollBarEnabled(false);
+            w.setOnTouchListener((v, e) -> true);   // the banner stays the thing you tap, not YouTube's player
+            w.getSettings().setJavaScriptEnabled(true);
+            w.getSettings().setMediaPlaybackRequiresUserGesture(false);
+            w.setWebViewClient(new android.webkit.WebViewClient() {
+                @Override public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView v, android.webkit.WebResourceRequest r) { return AdBlock.check(r); }
+                @Override public void onPageFinished(android.webkit.WebView v, String u) {
+                    trailerH.postDelayed(() -> { if (trailerView == v) { v.animate().alpha(1f).setDuration(1200).start(); if (muteBtn != null) muteBtn.setVisibility(View.VISIBLE); } }, 1800);
+                }
+            });
+            String src = "https://www.youtube-nocookie.com/embed/" + pick.trailer + "?autoplay=1&mute=1&controls=0&loop=1&playlist=" + pick.trailer
+                    + "&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3&disablekb=1&enablejsapi=1&origin=https%3A%2F%2Frakumi.net";
+            String html = "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><style>html,body{margin:0;height:100%;overflow:hidden;background:transparent}"
+                    + "iframe{position:absolute;top:50%;left:50%;border:0;width:max(100vw,calc(100vh*16/9));aspect-ratio:16/9;transform:translate(-50%,-50%) scale(1.15)}</style></head>"
+                    + "<body><iframe id=t src='" + src + "' allow='autoplay; encrypted-media'></iframe></body></html>";
+            w.loadDataWithBaseURL("https://rakumi.net/", html, "text/html", "utf-8", null);
+            trailerView = w;
+            trailerMuted = true;
+            hero.addView(w, 1, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+            muteBtn = Ui.iconButton(this, R.drawable.ic_mute, Color.WHITE, 0x66000000, v -> {
+                trailerMuted = !trailerMuted;
+                if (trailerView != null) trailerView.evaluateJavascript("document.getElementById('t').contentWindow.postMessage(JSON.stringify({event:'command',func:'" + (trailerMuted ? "mute" : "unMute") + "',args:''}),'*')", null);
+                muteBtn.setImageResource(trailerMuted ? R.drawable.ic_mute : R.drawable.ic_volume);
+                muteBtn.setContentDescription(trailerMuted ? "Unmute trailer" : "Mute trailer");
+            });
+            muteBtn.setContentDescription("Unmute trailer");
+            muteBtn.setVisibility(View.GONE);
+            FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(Ui.dp(40), Ui.dp(40), Gravity.TOP | Gravity.END);
+            mp.setMargins(0, Ui.dp(118), Ui.dp(18), 0);
+            hero.addView(muteBtn, hero.getChildCount() - 1, mp);
+        }, 2500);
+    }
+
+    void dropTrailer() {
+        trailerH.removeCallbacksAndMessages(null);
+        if (trailerView != null) {
+            if (trailerView.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) trailerView.getParent()).removeView(trailerView);
+            trailerView.destroy();
+            trailerView = null;
+        }
+        if (muteBtn != null && muteBtn.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) muteBtn.getParent()).removeView(muteBtn);
+        muteBtn = null;
+    }
+
+    @Override
+    protected void onPause() { super.onPause(); dropTrailer(); }
 
     /** A row that fills itself once AniList answers (or straight away when already loaded). */
     void shelf(String title, JSONObject vars, boolean isHero) {
@@ -708,6 +902,8 @@ public class MainActivity extends Activity {
                 Prefs.autoFailover() ? 0 : 1, i -> Prefs.autoFailover(i == 0));
         option(play, "Block ads", "Stops ads, pop-ups and trackers inside the video players and MangaRead pages.", new String[]{"On", "Off"},
                 Prefs.adBlock() ? 0 : 1, i -> Prefs.adBlock(i == 0));
+        option(play, "Trailers on Home", "Plays the banner anime's trailer, muted, behind the Home banner. Off on metered data with Data Saver.", new String[]{"On", "Off"},
+                Prefs.heroTrailers() ? 0 : 1, i -> Prefs.heroTrailers(i == 0));
         LinearLayout read = section(col, "Reading");
         option(read, "Chapter language", "Italian chapters come from MangaWorld; English ones when a title isn't there.", new String[]{"English", "Italiano"},
                 "it".equals(Prefs.readLang()) ? 1 : 0, i -> Prefs.readLang(i == 1 ? "it" : "en"));

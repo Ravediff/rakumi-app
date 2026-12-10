@@ -11,7 +11,7 @@ public final class Media {
     public int id;
     public boolean manga;
     public String title = "", romaji = "", english = "", nativeTitle = "";
-    public String cover = "", banner = "", format = "", status = "", description = "", country = "";
+    public String trailer = "", cover = "", banner = "", format = "", status = "", description = "", country = "";
     public int episodes, chapters, score, year, duration, nextEp;
     public List<String> genres = new ArrayList<>();
     public List<String> synonyms = new ArrayList<>();
@@ -20,7 +20,7 @@ public final class Media {
 
     /** Fields every query asks for. */
     public static final String FIELDS = "id type format status episodes chapters duration averageScore seasonYear startDate{year} "
-            + "title{romaji english native} synonyms coverImage{large extraLarge} bannerImage genres nextAiringEpisode{episode} countryOfOrigin";
+            + "title{romaji english native} synonyms coverImage{large extraLarge} bannerImage genres nextAiringEpisode{episode} countryOfOrigin trailer{id site}";
 
     public static Media from(JSONObject o) {
         Media m = new Media();
@@ -48,6 +48,8 @@ public final class Media {
         if (m.year == 0) m.year = o.optInt("year");
         JSONObject na = o.optJSONObject("nextAiringEpisode");
         m.nextEp = na != null ? na.optInt("episode") : 0;
+        JSONObject tr = o.optJSONObject("trailer");
+        if (tr != null && "youtube".equals(tr.optString("site")) && tr.optString("id").matches("[\\w-]{6,20}")) m.trailer = tr.optString("id");
         JSONArray g = o.optJSONArray("genres");
         if (g != null) for (int i = 0; i < g.length(); i++) m.genres.add(g.optString(i));
         JSONArray s = o.optJSONArray("synonyms");
