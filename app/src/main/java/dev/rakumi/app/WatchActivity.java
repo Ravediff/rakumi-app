@@ -40,6 +40,9 @@ public class WatchActivity extends Activity {
     int jumpTo;
     double nowSec;
     String server;
+    /* Italian dub (AnimeUnion's files, played in a plain <video> inside the same WebView). */
+    boolean itMode;
+    int loadSeq;
     final Set<String> tried = new HashSet<>();
     boolean alive, marked, logged;
     long lastSave, playStart;
@@ -191,7 +194,9 @@ public class WatchActivity extends Activity {
 
     void immersive(boolean on) { Ui.immersive(this, on); }
 
-    boolean isControl() { return "vidrift".equals(server); }
+    boolean isControl() { return itMode || "vidrift".equals(server); }
+    static boolean wantIt() { return "it".equals(Prefs.audio()); }
+    static String audioLabel() { String a = Prefs.audio(); return "en".equals(a) ? "English dub" : "it".equals(a) ? "Italiano" : "Japanese · subtitles"; }
     int total() { return m.available() > 0 ? m.available() : Integer.MAX_VALUE; }
 
     void paint() {
@@ -200,8 +205,8 @@ public class WatchActivity extends Activity {
         boolean hasNext = ep < total();
         nextBtn.setEnabled(hasNext); nextBtn.setAlpha(hasNext ? 1 : .4f);
         serverRow.removeAllViews();
-        serverRow.addView(dropdown("SERVER", Servers.label(server), v -> pickServer()), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
-        View aud = dropdown("AUDIO", "en".equals(Prefs.audio()) ? "English dub" : "Japanese · subtitles", v -> pickAudio());
+        serverRow.addView(dropdown("SERVER", itMode ? "AnimeUnion" : Servers.label(server), v -> { if (!itMode) pickServer(); else Ui.toast(this, "The Italian dub has one source. Pick Japanese or English to choose a server."); }), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        View aud = dropdown("AUDIO", audioLabel(), v -> pickAudio());
         serverRow.addView(aud, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
         ((LinearLayout.LayoutParams) aud.getLayoutParams()).setMargins(Ui.dp(10), 0, 0, 0);
     }
@@ -244,14 +249,15 @@ public class WatchActivity extends Activity {
     }
 
     void pickAudio() {
-        String[] labels = {"Japanese · subtitles", "English dub"};
-        int at = "en".equals(Prefs.audio()) ? 1 : 0;
+        String[] labels = {"Japanese · subtitles", "English dub", "Italiano · when there is one"};
+        String cur = Prefs.audio();
+        int at = "en".equals(cur) ? 1 : "it".equals(cur) ? 2 : 0;
         new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Audio")
                 .setSingleChoiceItems(labels, at, (d, i) -> {
                     d.dismiss();
-                    String a = i == 1 ? "en" : "ja";
-                    if (!a.equals(Prefs.audio())) { Prefs.audio(a); tried.clear(); load(false); Ui.toast(this, i == 1 ? "English dub · not every episode has one" : "Japanese with subtitles"); }
+                    String a = i == 1 ? "en" : i == 2 ? "it" : "ja";
+                    if (!a.equals(Prefs.audio())) { Prefs.audio(a); tried.clear(); load(false); Ui.toast(this, i == 1 ? "English dub · not every episode has one" : i == 2 ? "Italian dub · from AnimeUnion, when there is one" : "Japanese with subtitles"); }
                 }).show();
     }
 
@@ -272,7 +278,47 @@ public class WatchActivity extends Activity {
             double t = w.optDouble("time", 0), d = w.optDouble("dur", 0);
             if (t > 10 && (d <= 0 || t / d < 0.92)) start = (int) t;
         }
-        String src = Servers.url(server, m, ep, Prefs.audio(), start);
+        final int seq = ++loadSeq, from = start;
+        if (wantIt()) {
+            Net.bg(this::itdub, url -> {
+                if (seq != loadSeq) return;
+                if (!url.isEmpty()) { itMode = true; paint(); loadVideo(url, from); }
+                else { itMode = false; paint(); hint.setText("No Italian dub for this episode, playing Japanese."); loadFrame(from); }
+            }, e -> { if (seq == loadSeq) { itMode = false; paint(); loadFrame(from); } });
+            return;
+        }
+        itMode = false;
+        loadFrame(start);
+    }
+
+    /** The Italian-dub MP4 for this episode from Rakumi's proxy, or "" when AnimeUnion has none. */
+    String itdub() throws Exception {
+        StringBuilder q = new StringBuilder("/itdub?id=").append(m.id).append("&ep=").append(ep);
+        for (String t : new String[]{m.english, m.romaji, m.title}) if (t != null && !t.isEmpty()) q.append("&q=").append(java.net.URLEncoder.encode(t, "UTF-8"));
+        String u = Net.proxy(q.toString()).optString("url", "");
+        return u.matches("https://[^/\\s\"'<>]+/[^\\s\"'<>]+\\.mp4") ? u : "";
+    }
+
+    /** The Italian dub in a plain video tag; its events go to the app in the same shape as the main player's. */
+    void loadVideo(String url, int start) {
+        String html = "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
+                + "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}video{width:100%;height:100%;background:#000}</style></head><body>"
+                + "<video id=v src=\"" + attr(url) + "\" controls autoplay playsinline preload=metadata></video>"
+                + "<script>var v=document.getElementById('v'),last=0,st=" + start + ";"
+                + "function send(t){RakumiPlayer.msg(JSON.stringify({type:t,currentTime:v.currentTime,duration:isFinite(v.duration)?v.duration:0}))}"
+                + "v.addEventListener('loadedmetadata',function(){if(st>5&&st<v.duration-10)v.currentTime=st});"
+                + "v.addEventListener('play',function(){send('vidrift:unpaused')});"
+                + "v.addEventListener('pause',function(){if(!v.ended)send('vidrift:paused')});"
+                + "v.addEventListener('timeupdate',function(){var n=Date.now();if(n-last>1000){last=n;send('vidrift:progress')}});"
+                + "v.addEventListener('ended',function(){send('vidrift:ended')});"
+                + "v.addEventListener('error',function(){RakumiPlayer.msg(JSON.stringify({type:'vidrift:wont-play'}))});"
+                + "function seek(t){v.currentTime=t}"
+                + "</script></body></html>";
+        web.loadDataWithBaseURL(Net.SITE + "/watch", html, "text/html", "utf-8", null);
+    }
+
+    void loadFrame(int start) {
+        String src = Servers.url(server, m, ep, "en".equals(Prefs.audio()) ? "en" : "ja", start);
         // A tiny page on the site's own address holds the embed and passes the player's messages to the app.
         String html = "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
                 + "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style></head><body>"
@@ -348,6 +394,7 @@ public class WatchActivity extends Activity {
         if (!"vidrift:wont-play".equals(type)) { alive = true; Net.MAIN.removeCallbacks(watchdog); }
         switch (type) {
             case "vidrift:wont-play":
+                if (itMode) { itMode = false; paint(); hint.setText("The Italian dub didn't load, playing Japanese."); loadFrame(0); return; }
                 failover();
                 return;
             case "vidrift:episode":
@@ -359,6 +406,7 @@ public class WatchActivity extends Activity {
             case "vidrift:ended": {
                 markWatched();
                 if (ep < total()) Store.saveWatching(m, ep + 1, 0, 0);
+                if (itMode && ep < total()) go(ep + 1);
                 return;
             }
             default:

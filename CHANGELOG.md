@@ -1,5 +1,12 @@
 # Patch notes
 
+## v1.8.2 — 11 December 2026
+
+A small update: Italian dub and Live chat.
+
+- **Italian dub:** pick **Italiano** in the Audio box (on the player, the anime page or in Settings → Watching). Episodes with an Italian dub play it; the others play in Japanese and the app tells you.
+- **Live chat:** Rakumi Live has a chat, shared with rakumi.net. Everyone can read it; sign in to write.
+
 ## v1.8.1 — 10 December 2026
 
 A small update to Home.

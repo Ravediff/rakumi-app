@@ -164,6 +164,19 @@ public class LiveActivity extends Activity {
             Slot x = lineup.get(onAt(now())[0]);
             Ui.openDetails(this, x.m);
         }), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
+        // Live chat: the same room as rakumi.net. Read every few seconds while this screen is open; post with your account.
+        TextView ch = Ui.text(this, "CHAT", 12, Ui.ACCENT, true);
+        ch.setLetterSpacing(0.1f);
+        info.addView(ch, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(2), Ui.dp(24), 0, Ui.dp(8)));
+        chatList = Ui.col(this);
+        chatList.setBackground(Ui.round(Ui.SURFACE, 14));
+        chatList.setPadding(Ui.dp(12), Ui.dp(10), Ui.dp(12), Ui.dp(10));
+        chatEmpty = Ui.text(this, "No messages yet. Say hi!", 13, Ui.FAINT, false);
+        chatList.addView(chatEmpty);
+        info.addView(chatList, Ui.lp(Ui.MATCH, Ui.WRAP));
+        chatForm = Ui.row(this);
+        info.addView(chatForm, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(8), 0, 0));
+        paintChatForm();
         TextView h = Ui.text(this, "UP NEXT", 12, Ui.ACCENT, true);
         h.setLetterSpacing(0.1f);
         info.addView(h, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(2), Ui.dp(24), 0, Ui.dp(6)));
@@ -171,6 +184,84 @@ public class LiveActivity extends Activity {
         info.addView(guide);
         Net.MAIN.removeCallbacks(ticker);
         Net.MAIN.post(ticker);
+    }
+
+    // ---------- Live chat ----------
+    LinearLayout chatList, chatForm;
+    TextView chatEmpty;
+    long chatSince;
+    final java.util.Set<String> chatIds = new java.util.HashSet<>();
+    final Runnable chatPoll = new Runnable() { @Override public void run() { pollChat(); Net.MAIN.postDelayed(this, 4000); } };
+
+    void paintChatForm() {
+        if (chatForm == null) return;
+        chatForm.removeAllViews();
+        if (!Account.signedIn()) {
+            chatForm.addView(Ui.button(this, R.drawable.ic_person, "Sign in to chat", false, v -> Account.signIn(this)), new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+            return;
+        }
+        android.widget.EditText in = new android.widget.EditText(this);
+        in.setHint("Say something…");
+        in.setSingleLine(true);
+        in.setTextColor(Ui.TEXT); in.setHintTextColor(Ui.FAINT);
+        in.setBackground(Ui.round(Ui.SURFACE2, 12));
+        in.setPadding(Ui.dp(14), Ui.dp(10), Ui.dp(14), Ui.dp(10));
+        in.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(200)});
+        in.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
+        Runnable send = () -> {
+            String text = in.getText().toString().trim();
+            if (text.isEmpty()) return;
+            in.setEnabled(false);
+            Net.bg(() -> chatPost(text), code -> {
+                in.setEnabled(true);
+                if (code == 200) { in.setText(""); pollChat(); }
+                else if (code == 429) Ui.toast(this, "Slow down a little.");
+                else if (code == 401) { Ui.toast(this, "Sign in again to chat."); paintChatForm(); }
+                else Ui.toast(this, "Message not sent. Check your connection.");
+            }, e -> { in.setEnabled(true); Ui.toast(this, "Message not sent. Check your connection."); });
+        };
+        in.setOnEditorActionListener((v, id, ev) -> { send.run(); return true; });
+        chatForm.addView(in, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        chatForm.addView(Ui.iconButton(this, R.drawable.ic_send, Ui.TEXT, Ui.SURFACE2, v -> send.run()), Ui.lp(Ui.dp(44), Ui.dp(44), Ui.dp(8), 0, 0, 0));
+    }
+
+    /** Posts a message; returns the HTTP status (200 sent, 401 signed out, 429 too fast). */
+    int chatPost(String text) throws Exception {
+        java.net.HttpURLConnection c = Net.open(Net.PROXY + "/live/chat");
+        try {
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("Origin", Net.SITE);
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setRequestProperty("Authorization", "Bearer " + Account.token());
+            try (java.io.OutputStream o = c.getOutputStream()) { o.write(new JSONObject().put("text", text).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+            return c.getResponseCode();
+        } finally { c.disconnect(); }
+    }
+
+    void pollChat() {
+        final long since = chatSince;
+        Net.bg(() -> Net.proxy("/live/chat?since=" + since), d -> {
+            JSONArray list = d.optJSONArray("list");
+            if (list == null || chatList == null) return;
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject m = list.optJSONObject(i);
+                if (m == null || !chatIds.add(m.optString("id"))) continue;
+                chatSince = Math.max(chatSince, m.optLong("at"));
+                if (chatEmpty != null) { chatList.removeView(chatEmpty); chatEmpty = null; }
+                JSONObject u = m.optJSONObject("u");
+                String name = u == null ? "?" : u.optString("name", "?");
+                int color;
+                try { color = 0xFF000000 | Integer.parseInt(u == null ? "aaaaaa" : u.optString("color", "aaaaaa"), 16); } catch (Exception e) { color = Ui.MUTED; }
+                android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(name + "  " + m.optString("text"));
+                sb.setSpan(new android.text.style.ForegroundColorSpan(color), 0, name.length(), 0);
+                sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, name.length(), 0);
+                TextView t = Ui.text(this, "", 14, Ui.TEXT, false);
+                t.setText(sb);
+                chatList.addView(t, Ui.lp(Ui.MATCH, Ui.WRAP, 0, chatList.getChildCount() == 0 ? 0 : Ui.dp(6), 0, 0));
+            }
+            while (chatList.getChildCount() > 30) chatList.removeViewAt(0);
+        }, e -> {});
     }
 
     void buildWeb() {
@@ -204,9 +295,9 @@ public class LiveActivity extends Activity {
 
     final Runnable ticker = new Runnable() { @Override public void run() { tick(); Net.MAIN.postDelayed(this, 1000); } };
 
-    @Override protected void onResume() { super.onResume(); if (!lineup.isEmpty() && page != null) { curKey = ""; Net.MAIN.removeCallbacks(ticker); Net.MAIN.post(ticker); } if (web != null) web.onResume(); }
-    @Override protected void onPause() { super.onPause(); Net.MAIN.removeCallbacks(ticker); if (web != null) web.onPause(); Account.beatStop(); }
-    @Override protected void onDestroy() { super.onDestroy(); Net.MAIN.removeCallbacks(ticker); if (web != null) { web.loadUrl("about:blank"); web.destroy(); } }
+    @Override protected void onResume() { super.onResume(); if (!lineup.isEmpty() && page != null) { curKey = ""; Net.MAIN.removeCallbacks(ticker); Net.MAIN.post(ticker); } if (web != null) web.onResume(); paintChatForm(); Net.MAIN.removeCallbacks(chatPoll); Net.MAIN.post(chatPoll); }
+    @Override protected void onPause() { super.onPause(); Net.MAIN.removeCallbacks(ticker); Net.MAIN.removeCallbacks(chatPoll); if (web != null) web.onPause(); Account.beatStop(); }
+    @Override protected void onDestroy() { super.onDestroy(); Net.MAIN.removeCallbacks(ticker); Net.MAIN.removeCallbacks(chatPoll); if (web != null) { web.loadUrl("about:blank"); web.destroy(); } }
     @Override public void onBackPressed() { if (fullView != null) { onHideFull(); return; } super.onBackPressed(); }
     void onHideFull() { if (fullView != null) { root.removeView(fullView); fullView = null; page.setVisibility(View.VISIBLE); } }
 

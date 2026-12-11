@@ -313,7 +313,7 @@ public class DetailsActivity extends Activity {
             serverValue = new TextView[1]; audioValue = new TextView[1];
             picks.addView(pickBox("SERVER", Servers.label(Prefs.server()), serverValue, v -> pickServer()), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
             picks.addView(Ui.gap(this, 10));
-            picks.addView(pickBox("AUDIO", "en".equals(Prefs.audio()) ? "English dub" : "Japanese · subs", audioValue, v -> pickAudio()), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+            picks.addView(pickBox("AUDIO", "en".equals(Prefs.audio()) ? "English dub" : "it".equals(Prefs.audio()) ? "Italiano" : "Japanese · subs", audioValue, v -> pickAudio()), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
             h.addView(picks, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(16), 0, Ui.dp(16), Ui.dp(12)));
         } else if (!"NOVEL".equals(m.format)) {
             sourceValue = new TextView[1];
@@ -373,9 +373,11 @@ public class DetailsActivity extends Activity {
             .setSingleChoiceItems(labels, at, (d, i) -> { d.dismiss(); Prefs.server(Servers.ORDER[i]); if (serverValue != null) serverValue[0].setText(Servers.label(Servers.ORDER[i])); }).show();
     }
     void pickAudio() {
-        String[] labels = {"Japanese · subtitles", "English dub"};
+        String[] labels = {"Japanese · subtitles", "English dub", "Italiano · when there is one"};
+        String[] names = {"Japanese · subs", "English dub", "Italiano"};
+        String cur = Prefs.audio();
         new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Audio")
-            .setSingleChoiceItems(labels, "en".equals(Prefs.audio()) ? 1 : 0, (d, i) -> { d.dismiss(); Prefs.audio(i == 1 ? "en" : "ja"); if (audioValue != null) audioValue[0].setText(i == 1 ? "English dub" : "Japanese · subs"); }).show();
+            .setSingleChoiceItems(labels, "en".equals(cur) ? 1 : "it".equals(cur) ? 2 : 0, (d, i) -> { d.dismiss(); Prefs.audio(i == 1 ? "en" : i == 2 ? "it" : "ja"); if (audioValue != null) audioValue[0].setText(names[i]); }).show();
     }
     /** Manga: read from another site. Remembered for this title. */
     static final String[] MANGA_SOURCES = {Api.MW, Api.WC, Api.WT, Api.MR};

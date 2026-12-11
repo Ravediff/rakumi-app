@@ -888,8 +888,8 @@ public class MainActivity extends Activity {
         lookT.addView(Ui.text(this, "Light or dark, presets, colours and anime wallpapers. Show your theme on your profile too.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, Ui.dp(12)));
         lookT.addView(Ui.button(this, R.drawable.ic_palette, "Open the Theme studio", true, v -> startActivity(new Intent(this, ThemeActivity.class))), Ui.lp(Ui.MATCH, Ui.WRAP));
         LinearLayout play = section(col, "Watching");
-        option(play, "Audio", "Which language episodes start in.", new String[]{"Japanese (subtitles)", "English (dub)"},
-                "en".equals(Prefs.audio()) ? 1 : 0, i -> Prefs.audio(i == 1 ? "en" : "ja"));
+        option(play, "Audio", "Which language episodes start in.", new String[]{"Japanese (subtitles)", "English (dub)", "Italiano (when there is one)"},
+                "en".equals(Prefs.audio()) ? 1 : "it".equals(Prefs.audio()) ? 2 : 0, i -> Prefs.audio(i == 1 ? "en" : i == 2 ? "it" : "ja"));
         String[] subCodes = {"it", "en", "es", "fr", "de", "pt", ""};
         int subAt = java.util.Arrays.asList(subCodes).indexOf(Prefs.sub());
         option(play, "Subtitles", "Language the subtitles start in (on the Coral server).", new String[]{"Italiano", "English", "Español", "Français", "Deutsch", "Português", "Off"},
