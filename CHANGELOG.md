@@ -1,5 +1,9 @@
 # Patch notes
 
+## v1.8.4 — 13 December 2026
+
+- **Cloud save fix:** details added on one device (episode lengths for profile stats, MyAnimeList ids) are no longer lost when your list syncs.
+
 ## v1.8.3 — 13 December 2026
 
 MyAnimeList sync.

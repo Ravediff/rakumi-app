@@ -216,7 +216,12 @@ public final class Sync {
         for (Iterator<String> it = b.keys(); it.hasNext(); ) keys.add(it.next());
         for (String k : keys) {
             JSONObject x = a.optJSONObject(k), y = b.optJSONObject(k);
-            if (x != null && y != null) out.put(k, ts(kind, x) > ts(kind, y) ? x : y);
+            if (x != null && y != null) {
+                // Same date on both sides: one side may only have added details (episode length, MAL id), so keep both sides' fields.
+                long tx = ts(kind, x), ty = ts(kind, y);
+                if (tx != ty) out.put(k, tx > ty ? x : y);
+                else { JSONObject u = new JSONObject(y.toString()); for (Iterator<String> it = x.keys(); it.hasNext(); ) { String f = it.next(); u.put(f, x.get(f)); } out.put(k, u); }
+            }
             else if (x != null) { if (since == 0 || ts(kind, x) > since) out.put(k, x); }
             else if (y != null) { if (since == 0 || ts(kind, y) > since) out.put(k, y); }
         }
