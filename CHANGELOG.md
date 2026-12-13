@@ -1,5 +1,12 @@
 # Patch notes
 
+## v1.8.3 — 13 December 2026
+
+MyAnimeList sync.
+
+- **MyAnimeList:** connect your MAL account in **Settings → MyAnimeList**. Your MAL list comes into the app, and your changes here (status, episodes, chapters) go to MAL by themselves. The first time, both lists are combined so nothing is lost.
+- **Profile stats:** your profile shows days watched, mean score, episodes, chapters and how many titles you have in each list, like on MAL. Titles brought from MAL count too.
+
 ## v1.8.2 — 11 December 2026
 
 A small update: Italian dub and Live chat.

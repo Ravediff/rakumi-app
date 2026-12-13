@@ -55,6 +55,15 @@
                 <data android:scheme="rakumi" android:host="signed-in" />
             </intent-filter>
         </activity>
+        <!-- Back from allowing Rakumi on MyAnimeList (rakumi://mal). -->
+        <activity android:name=".MalActivity" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="rakumi" android:host="mal" />
+            </intent-filter>
+        </activity>
         <activity android:name=".DetailsActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode" />
         <activity android:name=".MusicActivity" android:exported="false"

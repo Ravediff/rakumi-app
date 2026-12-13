@@ -12,14 +12,14 @@ public final class Media {
     public boolean manga;
     public String title = "", romaji = "", english = "", nativeTitle = "";
     public String trailer = "", cover = "", banner = "", format = "", status = "", description = "", country = "";
-    public int episodes, chapters, score, year, duration, nextEp;
+    public int episodes, chapters, score, year, duration, nextEp, idMal;
     public List<String> genres = new ArrayList<>();
     public List<String> synonyms = new ArrayList<>();
     /** The anime of a manga, or the manga an anime comes from (details page only). */
     public Media related;
 
     /** Fields every query asks for. */
-    public static final String FIELDS = "id type format status episodes chapters duration averageScore seasonYear startDate{year} "
+    public static final String FIELDS = "id idMal type format status episodes chapters duration averageScore seasonYear startDate{year} "
             + "title{romaji english native} synonyms coverImage{large extraLarge} bannerImage genres nextAiringEpisode{episode} countryOfOrigin trailer{id site}";
 
     public static Media from(JSONObject o) {
@@ -40,7 +40,8 @@ public final class Media {
         m.description = str(o, "description");
         m.episodes = o.optInt("episodes");
         m.chapters = o.optInt("chapters");
-        m.duration = o.optInt("duration");
+        m.duration = o.optInt("duration", o.optInt("dur"));
+        m.idMal = o.optInt("idMal", o.optInt("mal"));
         m.score = o.optInt("averageScore");
         m.year = o.optInt("seasonYear");
         JSONObject sd = o.optJSONObject("startDate");
@@ -94,6 +95,8 @@ public final class Media {
         try {
             o.put("id", id).put("kind", kind()).put("title", title).put("cover", cover).put("banner", banner)
              .put("format", format).put("year", year).put("total", manga ? chapters : episodes).put("mstatus", status).put("score", score).put("country", country);
+            if (idMal > 0) o.put("mal", idMal);
+            if (duration > 0) o.put("dur", duration);
         } catch (Exception ignored) {}
         return o;
     }

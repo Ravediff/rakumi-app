@@ -173,7 +173,7 @@ public class MainActivity extends Activity {
     void openLink(Intent i) {
         // From the Social screen's bar: switch to that tab.
         int want = i == null ? -1 : i.getIntExtra("tab", -1);
-        if (want >= 0 && want < TABS.length && nav != null) { i.removeExtra("tab"); show(want); return; }
+        if (want >= 0 && want < TABS.length && nav != null) { i.removeExtra("tab"); if (want == 3) { pages[3] = null; shown = -1; } show(want); return; }
         Uri u = i == null ? null : i.getData();
         if (u == null) return;
         String path = u.getPath() == null ? "" : u.getPath();
@@ -883,6 +883,21 @@ public class MainActivity extends Activity {
             acct.addView(Ui.text(this, "Sign in to chat with friends and groups, send episodes at the exact moment, make playlists, customise your profile and post in the forum.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, Ui.dp(12)));
             acct.addView(Ui.button(this, R.drawable.ic_person, "Sign in with Google or email", true, v -> Account.signIn(this)), Ui.lp(Ui.MATCH, Ui.WRAP));
             acct.addView(Ui.text(this, "Opens rakumi.net in your browser, then brings you back here.", 12, Ui.FAINT, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(8), 0, 0));
+        }
+        LinearLayout mal = section(col, "MyAnimeList");
+        if (MalSync.on()) {
+            mal.addView(Ui.text(this, "Connected as " + MalSync.name(), 16, Ui.TEXT, true));
+            mal.addView(Ui.text(this, "Your list goes to MyAnimeList by itself: status and episode or chapter changes are sent a few seconds later, and both lists are compared every six hours.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(4), 0, Ui.dp(12)));
+            LinearLayout mr = Ui.row(this);
+            mr.addView(Ui.button(this, "Sync now", true, v -> { v.setEnabled(false); MalSync.sync(true, msg -> { if (msg != null) Ui.toast(this, msg); v.setEnabled(true); }); }), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+            mr.addView(Ui.gap(this, 10));
+            mr.addView(Ui.button(this, "Disconnect", false, v -> new android.app.AlertDialog.Builder(this).setMessage("Disconnect MyAnimeList on this device? Your lists stay as they are.")
+                    .setPositiveButton("Disconnect", (d, w) -> { MalSync.disconnect(); pages[3] = null; shown = -1; show(3); }).setNegativeButton("Cancel", null).show()), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+            mal.addView(mr);
+        } else {
+            mal.addView(Ui.text(this, "Sync your list with MyAnimeList: connecting brings your MAL list here, and your changes here go to MAL by themselves.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, Ui.dp(12)));
+            mal.addView(Ui.button(this, "Connect MyAnimeList", true, v -> MalSync.connect(this)), Ui.lp(Ui.MATCH, Ui.WRAP));
+            mal.addView(Ui.text(this, "Opens MyAnimeList in your browser, then brings you back here.", 12, Ui.FAINT, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(8), 0, 0));
         }
         LinearLayout lookT = section(col, "Theme");
         lookT.addView(Ui.text(this, "Light or dark, presets, colours and anime wallpapers. Show your theme on your profile too.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, Ui.dp(12)));

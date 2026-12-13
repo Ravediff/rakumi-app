@@ -32,7 +32,7 @@ public final class Store {
     }
 
     static JSONObject obj(String k) { try { return new JSONObject(p.getString(k, "{}")); } catch (Exception e) { return new JSONObject(); } }
-    static void save(String k, Object v) { p.edit().putString(k, v.toString()).apply(); Sync.dirty(); }
+    static void save(String k, Object v) { p.edit().putString(k, v.toString()).apply(); Sync.dirty(); if ("tracker".equals(k)) MalSync.statsLater(); }
     static String key(Media m) { return m.kind() + ":" + m.id; }
     static String key(String kind, int id) { return kind + ":" + id; }
 
@@ -48,6 +48,7 @@ public final class Store {
             if ("completed".equals(status) && total > 0) t.put("progress", total);
             tracker.put(key(m), t);
             save("tracker", tracker);
+            MalSync.push(key(m));
         } catch (Exception ignored) {}
     }
 
@@ -69,6 +70,7 @@ public final class Store {
             if (total > 0) t.put("total", total);
             tracker.put(key(m), t);
             save("tracker", tracker);
+            MalSync.push(key(m));
         } catch (Exception ignored) {}
     }
 
