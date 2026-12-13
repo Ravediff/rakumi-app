@@ -1,5 +1,9 @@
 # Patch notes
 
+## v1.8.5 — 13 December 2026
+
+- **Episode comments:** tap **Episode comments** under the player to read what people say about the episode, the same comments as on rakumi.net. They follow you to the next episode. Links and logging in to comment open in your browser.
+
 ## v1.8.4 — 13 December 2026
 
 - **Cloud save fix:** details added on one device (episode lengths for profile stats, MyAnimeList ids) are no longer lost when your list syncs.

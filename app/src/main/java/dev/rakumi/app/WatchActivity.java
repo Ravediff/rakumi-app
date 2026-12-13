@@ -93,7 +93,7 @@ public class WatchActivity extends Activity {
         buildWeb();
 
         below = new ScrollView(this);
-        LinearLayout info = Ui.col(this);
+        info = Ui.col(this);
         info.setPadding(Ui.dp(16), Ui.dp(14), Ui.dp(16), Ui.dp(24));
         below.addView(info);
         page.addView(below, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
@@ -122,6 +122,10 @@ public class WatchActivity extends Activity {
         info.addView(Ui.text(this, "If a server doesn't play, pick another one.", 12, Ui.FAINT, false),
                 Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
 
+        // Episode comments, the same ones as under the episode on rakumi.net (The Anime Community). Loaded on tap.
+        talkBtn = Ui.button(this, R.drawable.ic_chat, "Episode comments", false, v -> { talkOpen = !talkOpen; talk(); });
+        info.addView(talkBtn, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(22), 0, 0));
+
         setContentView(root);
         Ui.pad(below, true, false, true, true);
         Ui.onBars(playerBox, b -> { boolean ch = b[1] != sys[1]; sys = b; if (ch) fit(getResources().getConfiguration()); });
@@ -131,6 +135,50 @@ public class WatchActivity extends Activity {
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    LinearLayout info;
+    TextView talkBtn;
+    WebView talkWeb;
+    boolean talkOpen;
+    int talkFor = -1;
+
+    static String hex(int c) { return String.format("#%06X", c & 0xFFFFFF); }
+
+    /** Shows or hides the comments for this episode (the embed loads only when opened, and again when the episode changes). */
+    @SuppressLint("SetJavaScriptEnabled")
+    void talk() {
+        talkBtn.setText(talkOpen ? "Hide comments" : "Episode comments");
+        if (!talkOpen) { if (talkWeb != null) talkWeb.setVisibility(View.GONE); return; }
+        if (talkWeb == null) {
+            talkWeb = new WebView(this);
+            talkWeb.setBackgroundColor(Ui.BG);
+            WebSettings s = talkWeb.getSettings();
+            s.setJavaScriptEnabled(true);
+            s.setDomStorageEnabled(true);
+            s.setSupportMultipleWindows(false);
+            talkWeb.setWebViewClient(new WebViewClient() {
+                // Links (profiles, signing in to comment) open in the browser.
+                @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                    if (!r.isForMainFrame()) return false;
+                    try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignored) {}
+                    return true;
+                }
+            });
+            // Scrolls inside itself instead of moving the page around it.
+            talkWeb.setOnTouchListener((v, e) -> { v.getParent().requestDisallowInterceptTouchEvent(e.getAction() != android.view.MotionEvent.ACTION_UP && e.getAction() != android.view.MotionEvent.ACTION_CANCEL); return false; });
+            info.addView(talkWeb, Ui.lp(Ui.MATCH, Ui.dp(560), 0, Ui.dp(12), 0, 0));
+        }
+        talkWeb.setVisibility(View.VISIBLE);
+        if (talkFor == ep) return;
+        talkFor = ep;
+        String html = "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
+                + "<style>body{margin:0;background:" + hex(Ui.BG) + ";color:" + hex(Ui.TEXT) + ";font-family:sans-serif}</style></head><body>"
+                + "<div id='anime-community-comment-section'></div><script>window.theAnimeCommunityConfig={AniList_ID:'" + m.id + "',episodeChapterNumber:'" + ep
+                + "',mediaType:'anime',removeBorder:'true',colorScheme:{primaryColor:'" + hex(Ui.ACCENT) + "',backgroundColor:'" + hex(Ui.BG) + "',dropDownTextColor:'" + hex(Ui.TEXT)
+                + "',strongTextColor:'" + hex(Ui.TEXT) + "',primaryTextColor:'" + hex(Ui.TEXT) + "',secondaryTextColor:'" + hex(Ui.MUTED) + "',iconColor:'" + hex(Ui.MUTED)
+                + "',accentColor:'rgba(255,255,255,0.08)'}};</script><script src='https://theanimecommunity.com/embed.js' defer></script></body></html>";
+        talkWeb.loadDataWithBaseURL(Net.SITE + "/other/watch.html", html, "text/html", "utf-8", null);
+    }
+
     void buildWeb() {
         web = new WebView(this);
         web.setBackgroundColor(Color.BLACK);
@@ -353,6 +401,7 @@ public class WatchActivity extends Activity {
         ep = n;
         jumpTo = 0; nowSec = 0;
         load(false);
+        if (talkOpen) talk();
         below.scrollTo(0, 0);
     }
 
