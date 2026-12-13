@@ -29,8 +29,8 @@ import org.json.JSONObject;
  * and an episode shared at a moment starts right there.
  */
 public class SocialActivity extends Activity {
-    static final String[][] TABS = {{"Chats", "chats.html"}, {"Friends", "friends.html"}, {"Playlists", "lists.html"}, {"Profile", "profile.html"}, {"Forum", "forum.html"}};
-    static final int[] TAB_ICONS = {R.drawable.ic_chat, R.drawable.ic_heart_outline, R.drawable.ic_library, R.drawable.ic_person, R.drawable.ic_info};
+    static final String[][] TABS = {{"Chats", "chats.html"}, {"Friends", "friends.html"}, {"Levels", "levels.html"}, {"Playlists", "lists.html"}, {"Profile", "profile.html"}, {"Forum", "forum.html"}};
+    static final int[] TAB_ICONS = {R.drawable.ic_chat, R.drawable.ic_heart_outline, R.drawable.ic_trophy, R.drawable.ic_library, R.drawable.ic_person, R.drawable.ic_info};
     static final int FILE = 41;
 
     WebView web;

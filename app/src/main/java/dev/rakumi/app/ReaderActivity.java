@@ -64,7 +64,7 @@ public class ReaderActivity extends Activity {
         if (media == null) { finish(); return; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         String s0 = getIntent().getStringExtra("src");
-        if (Api.WT.equals(s0) || Api.NB.equals(s0) || Api.MW.equals(s0) || Api.MR.equals(s0)) src = s0;
+        if (Api.WT.equals(s0) || Api.VX.equals(s0) || Api.NB.equals(s0) || Api.MW.equals(s0) || Api.MR.equals(s0)) src = s0;
         text = Api.isText(src);
         sid = getIntent().getStringExtra("sid");
         cid = getIntent().getStringExtra("cid");

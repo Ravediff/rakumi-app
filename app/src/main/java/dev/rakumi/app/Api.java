@@ -228,7 +228,10 @@ public final class Api {
     }
 
     // ---------- Every reading source (same as the website) ----------
-    public static final String WC = "weebcentral", WT = "webtoonclub", NB = "novelbuddy", MW = "mangaworld", MR = "mangaread";
+    public static final String WC = "weebcentral", WT = "webtoonclub", VX = "vortex", NB = "novelbuddy", MW = "mangaworld", MR = "mangaread";
+    /** Vortex Scans (manhwa): series by slug, chapters by slug ("chapter-12"); only free chapters are listed. */
+    static final Pattern VX_SID = Pattern.compile("^[a-z0-9][a-z0-9!-]{0,149}$"), VX_CID = Pattern.compile("^chapter-[a-z0-9.-]{1,40}$");
+    public static final Pattern VX_IMG = Pattern.compile("^https://storage\\.vortexscans\\.org/upload/series/[\\w!./-]{1,300}$");
     /** A MangaRead chapter page. Shown as MangaRead's own page inside the reader (their images only show on their pages). */
     public static final Pattern MR_CH = Pattern.compile("^https://www\\.mangaread\\.org/manga/[a-z0-9-]{1,120}/[a-z0-9-]{1,80}/$");
     public static boolean isPage(String src) { return MR.equals(src); }
@@ -240,7 +243,7 @@ public final class Api {
     static final Pattern CH_NUM = Pattern.compile("(?i)(?:chapter|ch\\.?)\\s*(\\d+(?:\\.\\d+)?)");
 
     public static String sourceName(String src) {
-        return WT.equals(src) ? "WebtoonClub" : NB.equals(src) ? "NovelBuddy" : MW.equals(src) ? "MangaWorld (Italiano)" : MR.equals(src) ? "MangaRead" : "WeebCentral";
+        return WT.equals(src) ? "WebtoonClub" : VX.equals(src) ? "Vortex Scans" : NB.equals(src) ? "NovelBuddy" : MW.equals(src) ? "MangaWorld (Italiano)" : MR.equals(src) ? "MangaRead" : "WeebCentral";
     }
     public static boolean isText(String src) { return NB.equals(src); }
 
@@ -271,6 +274,21 @@ public final class Api {
         for (String n : names(m)) want.add(norm(n));
         String hit = null;
         int tries = 0;
+        if (VX.equals(src)) {
+            // Vortex: every Latin-script name in one request (one per line), so a title costs one call.
+            StringBuilder qs = new StringBuilder();
+            int n = 0;
+            for (String q : names(m)) if (n < 6 && q.matches("[\\x20-\\x7e\\u00c0-\\u024f\\u2018\\u2019]+")) { if (n++ > 0) qs.append('\n'); qs.append(q); }
+            JSONArray res = n == 0 ? null : Net.proxy("/vx/search?title=" + Net.enc(qs.toString())).optJSONArray("results");
+            if (res != null) {
+                List<List<String>> titles = new ArrayList<>();
+                for (int i = 0; i < res.length(); i++) { List<String> t = new ArrayList<>(); t.add(res.getJSONObject(i).optString("title")); titles.add(t); }
+                int i = pick(want, titles);
+                if (i >= 0) { String id = res.getJSONObject(i).optString("id"); if (VX_SID.matcher(id).matches()) hit = id; }
+            }
+            Store.srcId(src, m.id, hit);
+            return hit;
+        }
         for (String q : names(m)) {
             if (tries++ >= 3 || hit != null) break;
             JSONArray res = Net.proxy((WT.equals(src) ? "/wt/search?title=" : MW.equals(src) ? "/mw/search?title=" : MR.equals(src) ? "/mr/search?title=" : "/nb/search?title=") + Net.enc(q)).optJSONArray("results");
@@ -313,6 +331,22 @@ public final class Api {
                 try { double d = Double.parseDouble(n); ch.chapter = d == Math.floor(d) ? String.valueOf((long) d) : String.valueOf(d); } catch (Exception e) { ch.chapter = n; }
                 ch.title = c.optString("label", "").replaceFirst("(?i)^(vol\\.?\\s*[\\w.]+\\s*)?(chapter|ch\\.?)\\s*[\\d.]+\\s*[:\\-–—]?\\s*", "").trim();
                 try { ch.at = java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG, java.util.Locale.US).parse(c.optString("date")).getTime(); } catch (Exception e) { ch.at = 0; }
+                out.add(ch);
+            }
+            java.util.Collections.reverse(out);
+            return out;
+        }
+        if (VX.equals(src)) {
+            JSONArray a = Net.proxy("/vx/series/" + Net.enc(sid)).optJSONArray("chapters");
+            if (a == null) return out;
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject c = a.getJSONObject(i);
+                Chapter ch = new Chapter();
+                ch.id = c.optString("slug");
+                if (!VX_CID.matcher(ch.id).matches()) continue;
+                ch.chapter = c.optString("chapter", "");
+                ch.title = c.optString("title", "");
+                ch.at = isoTime(c.optString("date"));
                 out.add(ch);
             }
             java.util.Collections.reverse(out);
@@ -372,6 +406,11 @@ public final class Api {
         if (MW.equals(src)) {
             JSONArray a = Net.proxy("/mw/chapter/" + sid.replace('.', '/') + "/" + Net.enc(cid)).optJSONArray("pages");
             if (a != null) for (int i = 0; i < a.length(); i++) { String u = a.optString(i); if (MW_IMG.matcher(u).matches()) out.add(u); }
+            return out;
+        }
+        if (VX.equals(src)) {
+            JSONArray a = Net.proxy("/vx/chapter/" + Net.enc(sid) + "/" + Net.enc(cid)).optJSONArray("pages");
+            if (a != null) for (int i = 0; i < a.length(); i++) { String u = a.optString(i); if (VX_IMG.matcher(u).matches()) out.add(u); }
             return out;
         }
         JSONArray a = Net.proxy("/wt/chapter/" + Net.enc(sid) + "/" + Net.enc(cid)).optJSONArray("pages");

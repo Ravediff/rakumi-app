@@ -44,6 +44,9 @@ public final class Prefs {
     /** Block ads and trackers in the players, Live and MangaRead pages. */
     public static boolean adBlock() { return p == null || p.getBoolean("adBlock", true); }
     public static void adBlock(boolean v) { p.edit().putBoolean("adBlock", v).apply(); }
+    /** New-episode notifications for shows on your lists (see EpisodeJob). */
+    public static boolean epAlerts() { return p == null || p.getBoolean("epAlerts", true); }
+    public static void epAlerts(boolean v) { p.edit().putBoolean("epAlerts", v).apply(); }
     public static boolean heroTrailers() { return p == null || p.getBoolean("heroTrailers", true); }
     public static void heroTrailers(boolean v) { p.edit().putBoolean("heroTrailers", v).apply(); }
 

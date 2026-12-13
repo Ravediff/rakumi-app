@@ -1,5 +1,11 @@
 # Patch notes
 
+## v1.8.7 — 13 December 2026
+
+- **New-episode alerts:** when a show on your Watching or Planning list gets a new episode, you get a notification. Tap it to start the episode. Turn it off in **Settings → New-episode alerts**.
+- **Vortex Scans:** a new reading source for manhwa. The app tries it by itself when the other sources don't have a title, or pick it under **Source**.
+- **Levels:** the leaderboard is on Home, and the Social screen has a **Levels** tab. The all-time top 3 get a glowing name.
+
 ## v1.8.6 — 13 December 2026
 
 A cleaner, less packed app.

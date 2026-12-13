@@ -381,7 +381,7 @@ public class DetailsActivity extends Activity {
             .setSingleChoiceItems(labels, "en".equals(cur) ? 1 : "it".equals(cur) ? 2 : 0, (d, i) -> { d.dismiss(); Prefs.audio(i == 1 ? "en" : i == 2 ? "it" : "ja"); if (audioValue != null) audioValue[0].setText(names[i]); }).show();
     }
     /** Manga: read from another site. Remembered for this title. */
-    static final String[] MANGA_SOURCES = {Api.MW, Api.WC, Api.WT, Api.MR};
+    static final String[] MANGA_SOURCES = {Api.MW, Api.WC, Api.WT, Api.VX, Api.MR};
     String picked() { return Prefs.p.getString("srcPick:" + m.id, null); }
     void pickSource() {
         String[] labels = new String[MANGA_SOURCES.length];
@@ -463,7 +463,7 @@ public class DetailsActivity extends Activity {
 
     void loadChapters() {
         chaptersLoading = true;
-        // Light novels come from NovelBuddy; manga, manhwa and manhua from WeebCentral, then WebtoonClub.
+        // Light novels come from NovelBuddy; manga, manhwa and manhua from WeebCentral, then WebtoonClub, then Vortex Scans.
         // The source you last read from goes first, so "Continue" lands on the same chapter.
         List<String> order = new ArrayList<>();
         JSONObject last = Store.reading(m.id);
@@ -472,11 +472,12 @@ public class DetailsActivity extends Activity {
             String pick = picked();
             if (pick != null && java.util.Arrays.asList(MANGA_SOURCES).contains(pick)) order.add(pick);
             String was = last == null ? "" : last.optString("src", Api.WC);
-            if ((Api.WT.equals(was) || Api.MW.equals(was) || Api.MR.equals(was)) && !order.contains(was)) order.add(was);
+            if ((Api.WT.equals(was) || Api.VX.equals(was) || Api.MW.equals(was) || Api.MR.equals(was)) && !order.contains(was)) order.add(was);
             // Italian chapters (MangaWorld) first when reading in Italian, English sources after.
             if ("it".equals(Prefs.readLang()) && !order.contains(Api.MW)) order.add(Api.MW);
             if (!order.contains(Api.WC)) order.add(Api.WC);
             if (!order.contains(Api.WT)) order.add(Api.WT);
+            if (!order.contains(Api.VX)) order.add(Api.VX);
             // MangaRead last: its chapters show as MangaRead's own page in the reader.
             if (!order.contains(Api.MR)) order.add(Api.MR);
         }

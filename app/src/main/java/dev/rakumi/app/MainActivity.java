@@ -71,6 +71,8 @@ public class MainActivity extends Activity {
         build();
         openLink(getIntent());
         Net.MAIN.postDelayed(() -> { if (!isFinishing()) Updates.check(this, false); }, 2500);
+        EpisodeJob.schedule(this);
+        Net.MAIN.postDelayed(() -> { if (!isFinishing()) EpisodeJob.askPermission(this); }, 4000);
         Updates.whatsNew(this);
         Updates.announcement(this);
     }
@@ -422,6 +424,182 @@ public class MainActivity extends Activity {
         draw[0].run();
     }
 
+    String boardBy = "week";
+
+    /** The user leaderboard (top 5 by XP), like on rakumi.net's Home. Hides itself if the account server can't be reached. */
+    void rakumiBoard() {
+        LinearLayout box = Ui.col(this);
+        homeList.addView(box, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(16), Ui.dp(22), Ui.dp(16), 0));
+        LinearLayout head = Ui.row(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(Ui.heading(this, "Leaderboard", 18), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        LinearLayout seg = Ui.row(this);
+        seg.setBackground(Ui.round(Ui.SURFACE, 99));
+        seg.setPadding(Ui.dp(3), Ui.dp(3), Ui.dp(3), Ui.dp(3));
+        head.addView(seg);
+        box.addView(head);
+        LinearLayout list = Ui.col(this);
+        box.addView(list, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
+        TextView all = Ui.text(this, "See all, quests and badges", 14, Ui.ACCENT, true);
+        all.setPadding(0, Ui.dp(10), 0, Ui.dp(4));
+        all.setFocusable(true); all.setClickable(true);
+        all.setOnClickListener(v -> SocialActivity.open(this, "levels.html"));
+        box.addView(all);
+        Runnable[] draw = new Runnable[1];
+        draw[0] = () -> {
+            seg.removeAllViews();
+            String[][] ps = {{"week", "Week"}, {"all", "All time"}};
+            for (String[] p : ps) seg.addView(segment(p[1], p[0].equals(boardBy), v -> { boardBy = p[0]; draw[0].run(); }));
+            list.removeAllViews();
+            ProgressBar pb = new ProgressBar(this);
+            pb.setIndeterminateTintList(ColorStateList.valueOf(Ui.ACCENT));
+            list.addView(pb, Ui.lp(Ui.dp(28), Ui.dp(28), 0, Ui.dp(16), 0, Ui.dp(16)));
+            final String by = boardBy;
+            Net.bg(() -> Account.call("leaderboard?by=" + by, null, Account.signedIn()), d -> {
+                if (!by.equals(boardBy)) return;
+                list.removeAllViews();
+                org.json.JSONArray a = d.optJSONArray("list");
+                if (a == null || a.length() == 0) { list.addView(Ui.text(this, "No one yet. Watch something to be first.", 13, Ui.FAINT, false)); return; }
+                JSONObject me = Account.me();
+                for (int i = 0; i < Math.min(5, a.length()); i++) {
+                    JSONObject r = a.optJSONObject(i);
+                    if (r == null || r.optJSONObject("user") == null) continue;
+                    list.addView(boardRow(i + 1, r, me != null && me.optString("id").equals(r.optJSONObject("user").optString("id")), "all".equals(by)), Ui.lp(Ui.MATCH, Ui.WRAP, 0, i == 0 ? 0 : Ui.dp(6), 0, 0));
+                }
+            }, e -> { if (by.equals(boardBy)) homeList.removeView(box); });
+        };
+        draw[0].run();
+    }
+
+    /** legend: the All time board, where the top 3 get more (a halo in their metal, a faster shine, a sparkle). */
+    View boardRow(int rank, JSONObject r, boolean mine, boolean legend) {
+        JSONObject u = r.optJSONObject("user");
+        LinearLayout row = Ui.row(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(12), Ui.dp(10), Ui.dp(14), Ui.dp(10));
+        row.setBackground(mine ? Ui.round(Ui.SURFACE2, 14) : Ui.focusable(Ui.SURFACE, 14));
+        row.setFocusable(true); row.setClickable(true);
+        row.setOnClickListener(v -> SocialActivity.open(this, "profile.html#@" + u.optString("code")));
+        TextView n = Ui.text(this, String.valueOf(rank), 15, rank <= 3 ? Ui.ACCENT : Ui.MUTED, true);
+        n.setGravity(Gravity.CENTER);
+        row.addView(n, Ui.lp(Ui.dp(26), Ui.WRAP));
+        String name = u.optString("name", "?");
+        TextView av = Ui.text(this, name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(), 14, Color.WHITE, true);
+        av.setGravity(Gravity.CENTER);
+        int col = Ui.ACCENT;
+        try { if (u.optString("color").matches("[0-9a-fA-F]{6}")) col = 0xFF000000 | Integer.parseInt(u.optString("color"), 16); } catch (Exception ignored) {}
+        av.setBackground(Ui.round(col, 99));
+        FrameLayout face = new FrameLayout(this);
+        face.addView(av, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        if (u.has("pic") && u.optString("id").matches("[0-9a-zA-Z]{6,40}")) {
+            // Their profile picture, over the initial (which stays if it doesn't load).
+            ImageView pic = new ImageView(this);
+            pic.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            pic.setBackground(Ui.round(0, 99));
+            pic.setClipToOutline(true);
+            face.addView(pic, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+            Images.load(pic, Net.PROXY + "/acct/pic/" + u.optString("id") + "?v=" + u.optLong("pic"), Ui.dp(32));
+        }
+        row.addView(face, Ui.lp(Ui.dp(32), Ui.dp(32), Ui.dp(6), 0, Ui.dp(10), 0));
+        // The name and its effects, as on rakumi.net: a gold/silver/bronze shine for the top 3 (a crown on #1),
+        // a fire aura for long streaks, a petal for owners, then the streak and one tag (Owner, Team or Founder).
+        LinearLayout who = Ui.row(this);
+        who.setGravity(Gravity.CENTER_VERTICAL);
+        int st = r.optInt("streak");
+        boolean owner = r.optBoolean("owner"), founder = r.optBoolean("founder"), team = u.optBoolean("admin");
+        TextView nm = Ui.text(this, (rank == 1 ? "👑 " : "") + (owner ? "🌸 " : "") + name, 14, Ui.TEXT, true);
+        nm.setSingleLine(true);
+        nm.setEllipsize(TextUtils.TruncateAt.END);
+        nm.setMaxWidth(Ui.dp(150));  // leaves room for the streak and tag after a long name
+        int metal = rank == 1 ? 0xFFF5C542 : rank == 2 ? 0xFFB8C2CF : 0xFFD98A45, light = rank == 1 ? 0xFFFFF7CF : rank == 2 ? 0xFFFFFFFF : 0xFFFFE0C2;
+        boolean legendTop = legend && rank <= 3;
+        if (rank <= 3) shine(nm, metal, light, rank * 600L, legendTop ? 2000 : 3200);
+        if (st >= 7) aura(nm, st >= 30);
+        else if (legendTop) halo(nm, metal);
+        who.addView(nm, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        ((LinearLayout.LayoutParams) nm.getLayoutParams()).weight = 0;
+        ((LinearLayout.LayoutParams) nm.getLayoutParams()).width = Ui.WRAP;
+        if (legendTop) {
+            TextView sp = Ui.text(this, "✦", 11, light, true);
+            sp.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            who.addView(sp, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(3), 0, 0, 0));
+            android.animation.ObjectAnimator tw = android.animation.ObjectAnimator.ofPropertyValuesHolder(sp,
+                    android.animation.PropertyValuesHolder.ofFloat(View.ALPHA, 0.15f, 1f, 0.15f), android.animation.PropertyValuesHolder.ofFloat(View.ROTATION, 0f, 90f, 180f),
+                    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 0.5f, 1.15f, 0.5f), android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.5f, 1.15f, 0.5f));
+            tw.setDuration(2400); tw.setStartDelay(rank * 500L); tw.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            loop(sp, tw);
+        }
+        if (st >= 3) {
+            TextView fire = Ui.text(this, "🔥" + st, 12, 0xFFFF9A3C, true);
+            fire.setContentDescription(st + "-day streak");
+            who.addView(fire, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(6), 0, 0, 0));
+            android.animation.ObjectAnimator f = android.animation.ObjectAnimator.ofPropertyValuesHolder(fire,
+                    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.1f, 0.96f, 1f), android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.1f, 0.96f, 1f));
+            f.setDuration(1300); f.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            loop(fire, f);
+        }
+        String tag = owner ? "OWNER" : team ? "TEAM" : founder ? "FOUNDER" : null;
+        if (tag != null) {
+            TextView tg = Ui.text(this, tag, 9, Color.WHITE, true);
+            tg.setLetterSpacing(0.08f);
+            tg.getPaint().setTextSkewX(-0.2f);
+            tg.setBackground(Ui.round(owner ? 0xFFFF5C8A : team ? Ui.ACCENT : 0xFFF54242, 4));
+            tg.setPadding(Ui.dp(6), Ui.dp(1), Ui.dp(7), Ui.dp(1));
+            who.addView(tg, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(6), 0, 0, 0));
+        }
+        row.addView(who, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        TextView lv = Ui.text(this, "Lv " + r.optInt("level", 1), 12, Ui.TEXT, true);
+        lv.setBackground(Ui.round(Ui.SURFACE2, 99));
+        lv.setPadding(Ui.dp(8), Ui.dp(3), Ui.dp(8), Ui.dp(3));
+        row.addView(lv, Ui.lp(Ui.WRAP, Ui.WRAP, Ui.dp(8), 0, Ui.dp(10), 0));
+        row.addView(Ui.text(this, String.format(java.util.Locale.US, "%,d XP", r.optLong("score")), 13, Ui.MUTED, true));
+        return row;
+    }
+
+    /** Runs an animation while the view is on screen (and not when the phone asks for less motion). */
+    void loop(View v, android.animation.Animator an) {
+        if (android.provider.Settings.Global.getFloat(getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) return;
+        v.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View x) { if (!an.isStarted()) an.start(); }
+            @Override public void onViewDetachedFromWindow(View x) { an.cancel(); }
+        });
+        if (v.isAttachedToWindow()) an.start();
+    }
+
+    /** A metal shine sweeping across the text. */
+    void shine(TextView t, int base, int light, long delay, long dur) {
+        t.setTextColor(base);
+        android.graphics.Matrix mx = new android.graphics.Matrix();
+        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(-1f, 2f);
+        a.setDuration(dur); a.setStartDelay(delay); a.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        a.setInterpolator(new android.view.animation.LinearInterpolator());
+        a.addUpdateListener(an -> {
+            float w = Math.max(1, t.getWidth());
+            if (!(t.getPaint().getShader() instanceof android.graphics.LinearGradient))
+                t.getPaint().setShader(new android.graphics.LinearGradient(0, 0, w * 0.5f, 0, new int[]{base, light, base}, new float[]{0.2f, 0.5f, 0.8f}, android.graphics.Shader.TileMode.CLAMP));
+            mx.setTranslate((float) an.getAnimatedValue() * w - w * 0.25f, 0);
+            t.getPaint().getShader().setLocalMatrix(mx);
+            t.invalidate();
+        });
+        loop(t, a);
+    }
+
+    /** A slow glow in the name's metal colour, for the all-time top 3. */
+    void halo(TextView t, int metal) {
+        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(2f, 9f);
+        a.setDuration(2600); a.setRepeatCount(android.animation.ValueAnimator.INFINITE); a.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        a.addUpdateListener(an -> t.setShadowLayer((float) an.getAnimatedValue(), 0, 0, (metal & 0x00FFFFFF) | 0xD0000000));
+        loop(t, a);
+    }
+
+    /** A flickering fire glow around the name for long streaks. */
+    void aura(TextView t, boolean big) {
+        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(big ? 3f : 1.5f, big ? 12f : 7f);
+        a.setDuration(big ? 1100 : 1600); a.setRepeatCount(android.animation.ValueAnimator.INFINITE); a.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        a.addUpdateListener(an -> t.setShadowLayer((float) an.getAnimatedValue(), 0, 0, big ? 0xF2FF3C1E : 0xD9FF781E));
+        loop(t, a);
+    }
+
     View topRow(int rank, Media m, int plays, int max) {
         LinearLayout r = Ui.row(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
@@ -484,8 +662,9 @@ public class MainActivity extends Activity {
             if (!homeManga) {
                 shelf("Trending anime", Api.vars("ANIME", "TRENDING_DESC"), true);
                 rakumiTop();
+                rakumiBoard();
                 shelf("Popular this season", Api.vars("ANIME", "POPULARITY_DESC").put("season", season).put("year", c.get(Calendar.YEAR)), false);
-                shelf("Airing now", Api.vars("ANIME", "POPULARITY_DESC").put("status", "RELEASING"), false);
+                shelf("Airing now", Api.vars("ANIME", "POPULARITY_DESC").put("status", "RELEASING"), false, () -> SocialActivity.open(this, "calendar.html"));
                 shelf("Top rated anime", Api.vars("ANIME", "SCORE_DESC"), false);
                 shelf("Movies", Api.vars("ANIME", "POPULARITY_DESC").put("format", "MOVIE"), false);
                 shelf("All-time popular anime", Api.vars("ANIME", "POPULARITY_DESC"), false);
@@ -672,16 +851,19 @@ public class MainActivity extends Activity {
     protected void onPause() { super.onPause(); dropTrailer(); }
 
     /** A row that fills itself once AniList answers (or straight away when already loaded). */
-    void shelf(String title, JSONObject vars, boolean isHero) {
+    void shelf(String title, JSONObject vars, boolean isHero) { shelf(title, vars, isHero, null); }
+
+    /** With `all`, the heading gets a "See all" link (Airing now → the weekly schedule). */
+    void shelf(String title, JSONObject vars, boolean isHero, Runnable all) {
         FrameLayout slot = new FrameLayout(this);
         homeList.addView(slot, Ui.lp(Ui.MATCH, Ui.WRAP));
-        fillShelf(slot, title, vars, isHero);
+        fillShelf(slot, title, vars, isHero, all);
     }
 
-    void fillShelf(FrameLayout slot, String title, JSONObject vars, boolean isHero) {
+    void fillShelf(FrameLayout slot, String title, JSONObject vars, boolean isHero, Runnable all) {
         slot.removeAllViews();
         List<Media> cached = SHELVES.get(title);
-        if (cached != null) { if (!cached.isEmpty()) slot.addView(Ui.shelf(this, title, cached, null)); return; }
+        if (cached != null) { if (!cached.isEmpty()) slot.addView(Ui.shelf(this, title, cached, null, all)); return; }
         ProgressBar pb = new ProgressBar(this);
         pb.setIndeterminateTintList(ColorStateList.valueOf(Ui.ACCENT));
         slot.addView(pb, new FrameLayout.LayoutParams(Ui.dp(28), Ui.dp(28), Gravity.CENTER));
@@ -690,11 +872,11 @@ public class MainActivity extends Activity {
             SHELVES.put(title, list);
             slot.removeAllViews();
             slot.setMinimumHeight(0);
-            if (!list.isEmpty()) slot.addView(Ui.shelf(this, title, list, null));
+            if (!list.isEmpty()) slot.addView(Ui.shelf(this, title, list, null, all));
             if (isHero) fillHero(list);
         }, e -> {
             slot.removeAllViews();
-            slot.addView(Ui.retry(this, title + " didn't load.", () -> fillShelf(slot, title, vars, isHero)));
+            slot.addView(Ui.retry(this, title + " didn't load.", () -> fillShelf(slot, title, vars, isHero, all)));
         });
     }
 
@@ -917,6 +1099,13 @@ public class MainActivity extends Activity {
                 Prefs.adBlock() ? 0 : 1, i -> Prefs.adBlock(i == 0));
         option(play, "Trailers on Home", "Muted, behind the Home banner.", new String[]{"On", "Off"},
                 Prefs.heroTrailers() ? 0 : 1, i -> Prefs.heroTrailers(i == 0));
+        option(play, "New-episode alerts", "A notification when a show on your Watching or Planning list gets a new episode.", new String[]{"On", "Off"},
+                Prefs.epAlerts() ? 0 : 1, i -> {
+                    Prefs.epAlerts(i == 0);
+                    EpisodeJob.schedule(this);
+                    if (i == 0 && android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                        requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 41);
+                });
         LinearLayout read = section(col, "Reading");
         option(read, "Chapter language", "Falls back to English when there's no Italian.", new String[]{"English", "Italiano"},
                 "it".equals(Prefs.readLang()) ? 1 : 0, i -> Prefs.readLang(i == 1 ? "it" : "en"));
