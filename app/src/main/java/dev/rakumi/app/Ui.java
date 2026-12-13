@@ -190,12 +190,10 @@ public final class Ui {
         return new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), s, round(Color.WHITE, radiusDp));
     }
 
-    /** The accent gradient used by main buttons. */
+    /** Main buttons: the flat accent colour (no gradient, like the website). */
     public static Drawable accentButton(float radiusDp) {
-        GradientDrawable g = fade(GradientDrawable.Orientation.LEFT_RIGHT, ACCENT, ACCENT2);
-        g.setCornerRadius(dp(radiusDp));
-        GradientDrawable f = fade(GradientDrawable.Orientation.LEFT_RIGHT, ACCENT, ACCENT2);
-        f.setCornerRadius(dp(radiusDp));
+        GradientDrawable g = round(ACCENT, radiusDp);
+        GradientDrawable f = round(ACCENT, radiusDp);
         f.setStroke(dp(2.5f), Color.WHITE);
         StateListDrawable s = new StateListDrawable();
         s.addState(new int[]{android.R.attr.state_focused}, f);

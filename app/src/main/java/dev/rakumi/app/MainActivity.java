@@ -558,13 +558,13 @@ public class MainActivity extends Activity {
         top.addView(music, Ui.lp(Ui.dp(42), Ui.dp(42), 0, 0, Ui.dp(8), 0));
         TextView live = Ui.text(this, "● LIVE", 12, Color.WHITE, true);
         live.setGravity(Gravity.CENTER);
-        live.setBackground(Ui.round(0xFFFF3B3B, 21));
+        live.setBackground(Ui.round(0xFFFF3B3B, 19));
         live.setPadding(Ui.dp(12), 0, Ui.dp(12), 0);
         live.setFocusable(true); live.setClickable(true);
         live.setContentDescription("Rakumi Live");
         live.setOnClickListener(v -> startActivity(new Intent(this, LiveActivity.class)));
-        top.addView(live, Ui.lp(Ui.WRAP, Ui.dp(42), 0, 0, Ui.dp(8), 0));
-        top.addView(Ui.iconButton(this, R.drawable.ic_search, Ui.TEXT, Ui.LIGHT ? 0xB3FFFFFF : 0x55000000, v -> show(1)), Ui.lp(Ui.dp(42), Ui.dp(42)));
+        // Search lives in the bottom bar, so the top bar keeps to the kind switch, music and Live.
+        top.addView(live, Ui.lp(Ui.WRAP, Ui.dp(38)));
         hero.addView(top, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.TOP));
         LinearLayout info = Ui.col(this);
         info.setPadding(Ui.dp(20), 0, Ui.dp(20), Ui.dp(wide ? 22 : 8));
@@ -631,7 +631,7 @@ public class MainActivity extends Activity {
             w.setWebViewClient(new android.webkit.WebViewClient() {
                 @Override public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView v, android.webkit.WebResourceRequest r) { return AdBlock.check(r); }
                 @Override public void onPageFinished(android.webkit.WebView v, String u) {
-                    trailerH.postDelayed(() -> { if (trailerView == v) { v.animate().alpha(1f).setDuration(1200).start(); if (muteBtn != null) muteBtn.setVisibility(View.VISIBLE); } }, 1800);
+                    trailerH.postDelayed(() -> { if (trailerView == v) { v.animate().alpha(1f).setDuration(1200).start(); if (muteBtn != null) muteBtn.setVisibility(View.VISIBLE); } }, 4500);  // after YouTube hides its own title and buttons
                 }
             });
             String src = "https://www.youtube-nocookie.com/embed/" + pick.trailer + "?autoplay=1&mute=1&controls=0&loop=1&playlist=" + pick.trailer
@@ -880,9 +880,8 @@ public class MainActivity extends Activity {
                     .setPositiveButton("Sign out", (d, w) -> Account.signOut(() -> { android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.WebStorage.getInstance().deleteAllData(); pages[3] = null; shown = -1; show(3); }))
                     .setNegativeButton("Cancel", null).show()), Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(10), 0, 0));
         } else {
-            acct.addView(Ui.text(this, "Sign in to chat with friends and groups, send episodes at the exact moment, make playlists, customise your profile and post in the forum.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, Ui.dp(12)));
+            acct.addView(Ui.text(this, "Chat with friends, make playlists, earn levels and post in the forum.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, Ui.dp(12)));
             acct.addView(Ui.button(this, R.drawable.ic_person, "Sign in with Google or email", true, v -> Account.signIn(this)), Ui.lp(Ui.MATCH, Ui.WRAP));
-            acct.addView(Ui.text(this, "Opens rakumi.net in your browser, then brings you back here.", 12, Ui.FAINT, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(8), 0, 0));
         }
         LinearLayout mal = section(col, "MyAnimeList");
         if (MalSync.on()) {
@@ -895,15 +894,14 @@ public class MainActivity extends Activity {
                     .setPositiveButton("Disconnect", (d, w) -> { MalSync.disconnect(); pages[3] = null; shown = -1; show(3); }).setNegativeButton("Cancel", null).show()), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
             mal.addView(mr);
         } else {
-            mal.addView(Ui.text(this, "Sync your list with MyAnimeList: connecting brings your MAL list here, and your changes here go to MAL by themselves.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, Ui.dp(12)));
-            mal.addView(Ui.button(this, "Connect MyAnimeList", true, v -> MalSync.connect(this)), Ui.lp(Ui.MATCH, Ui.WRAP));
-            mal.addView(Ui.text(this, "Opens MyAnimeList in your browser, then brings you back here.", 12, Ui.FAINT, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(8), 0, 0));
+            mal.addView(Ui.text(this, "Keep your list in sync with MyAnimeList.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, Ui.dp(12)));
+            mal.addView(Ui.button(this, "Connect MyAnimeList", false, v -> MalSync.connect(this)), Ui.lp(Ui.MATCH, Ui.WRAP));
         }
         LinearLayout lookT = section(col, "Theme");
-        lookT.addView(Ui.text(this, "Light or dark, presets, colours and anime wallpapers. Show your theme on your profile too.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, Ui.dp(12)));
-        lookT.addView(Ui.button(this, R.drawable.ic_palette, "Open the Theme studio", true, v -> startActivity(new Intent(this, ThemeActivity.class))), Ui.lp(Ui.MATCH, Ui.WRAP));
+        lookT.addView(Ui.text(this, "Light or dark, colours and wallpapers.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, Ui.dp(12)));
+        lookT.addView(Ui.button(this, R.drawable.ic_palette, "Open the Theme studio", false, v -> startActivity(new Intent(this, ThemeActivity.class))), Ui.lp(Ui.MATCH, Ui.WRAP));
         LinearLayout play = section(col, "Watching");
-        option(play, "Audio", "Which language episodes start in.", new String[]{"Japanese (subtitles)", "English (dub)", "Italiano (when there is one)"},
+        option(play, "Audio", "Episodes start in this language. Italian when there is one.", new String[]{"Japanese", "English dub", "Italiano"},
                 "en".equals(Prefs.audio()) ? 1 : "it".equals(Prefs.audio()) ? 2 : 0, i -> Prefs.audio(i == 1 ? "en" : i == 2 ? "it" : "ja"));
         String[] subCodes = {"it", "en", "es", "fr", "de", "pt", ""};
         int subAt = java.util.Arrays.asList(subCodes).indexOf(Prefs.sub());
@@ -915,12 +913,12 @@ public class MainActivity extends Activity {
         option(play, "First video server", "Where episodes start.", names, cur, i -> Prefs.server(Servers.ORDER[i]));
         option(play, "Switch servers automatically", "If a server doesn't load, try the next one.", new String[]{"On", "Off"},
                 Prefs.autoFailover() ? 0 : 1, i -> Prefs.autoFailover(i == 0));
-        option(play, "Block ads", "Stops ads, pop-ups and trackers inside the video players and MangaRead pages.", new String[]{"On", "Off"},
+        option(play, "Block ads", "Inside the video players and reader.", new String[]{"On", "Off"},
                 Prefs.adBlock() ? 0 : 1, i -> Prefs.adBlock(i == 0));
-        option(play, "Trailers on Home", "Plays the banner anime's trailer, muted, behind the Home banner. Off on metered data with Data Saver.", new String[]{"On", "Off"},
+        option(play, "Trailers on Home", "Muted, behind the Home banner.", new String[]{"On", "Off"},
                 Prefs.heroTrailers() ? 0 : 1, i -> Prefs.heroTrailers(i == 0));
         LinearLayout read = section(col, "Reading");
-        option(read, "Chapter language", "Italian chapters come from MangaWorld; English ones when a title isn't there.", new String[]{"English", "Italiano"},
+        option(read, "Chapter language", "Falls back to English when there's no Italian.", new String[]{"English", "Italiano"},
                 "it".equals(Prefs.readLang()) ? 1 : 0, i -> Prefs.readLang(i == 1 ? "it" : "en"));
         option(read, "Reader", "Long strip scrolls; page mode turns one page at a time.", new String[]{"Long strip", "One page"},
                 "page".equals(Prefs.readMode()) ? 1 : 0, i -> Prefs.readMode(i == 1 ? "page" : "strip"));

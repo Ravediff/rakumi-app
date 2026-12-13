@@ -1,5 +1,14 @@
 # Patch notes
 
+## v1.8.6 — 13 December 2026
+
+A cleaner, less packed app.
+
+- **Home:** the top bar is simpler. Search is in the bottom bar only, and the banner trailer appears once it's playing, without YouTube's buttons on top.
+- **Anime page:** openings and endings are a round button next to the heart, so the episodes come sooner.
+- **Settings:** shorter descriptions and calmer buttons.
+- **Look:** main buttons use one flat colour, like rakumi.net.
+
 ## v1.8.5 — 13 December 2026
 
 - **Episode comments:** tap **Episode comments** under the player to read what people say about the episode, the same comments as on rakumi.net. They follow you to the next episode. Links and logging in to comment open in your browser.

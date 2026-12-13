@@ -259,6 +259,21 @@ public class DetailsActivity extends Activity {
         favBtn.setPadding(Ui.dp(13), Ui.dp(13), Ui.dp(13), Ui.dp(13));
         actions.addView(favBtn, Ui.lp(Ui.dp(50), Ui.dp(50), Ui.dp(10), 0, 0, 0));
         into.addView(actions);
+        if (!manga) {
+            // The show's openings and endings (AnimeThemes.moe): a round button by the heart, shown once we know it has some.
+            ImageView songs = Ui.iconButton(this, R.drawable.ic_music, Ui.TEXT, Ui.SURFACE2, v ->
+                    startActivity(new Intent(this, MusicActivity.class).putExtra("al", m.id).putExtra("show", m.title).putExtra("cover", m.cover)));
+            songs.setPadding(Ui.dp(13), Ui.dp(13), Ui.dp(13), Ui.dp(13));
+            songs.setContentDescription("Openings and endings");
+            songs.setVisibility(View.GONE);
+            actions.addView(songs, 1, Ui.lp(Ui.dp(50), Ui.dp(50), Ui.dp(10), 0, 0, 0));
+            Net.bg(() -> Api.themes(m.id), t -> {
+                if (t.isEmpty()) return;
+                songs.setVisibility(View.VISIBLE);
+                songs.setAlpha(0f);
+                songs.animate().alpha(1f).setDuration(250).start();
+            }, e -> {});
+        }
 
         LinearLayout second = Ui.row(this);
         second.setPadding(Ui.dp(18), Ui.dp(10), Ui.dp(18), 0);
@@ -272,20 +287,6 @@ public class DetailsActivity extends Activity {
         }
         into.addView(second);
 
-        if (!manga) {
-            // The show's openings and endings (AnimeThemes.moe); the button appears once we know it has some.
-            TextView songs = Ui.button(this, R.drawable.ic_music, "Openings & endings", false, v ->
-                    startActivity(new Intent(this, MusicActivity.class).putExtra("al", m.id).putExtra("show", m.title).putExtra("cover", m.cover)));
-            songs.setVisibility(View.GONE);
-            into.addView(songs, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(18), Ui.dp(10), Ui.dp(18), 0));
-            Net.bg(() -> Api.themes(m.id), t -> {
-                if (t.isEmpty()) return;
-                songs.setText("Openings & endings · " + t.size());
-                songs.setVisibility(View.VISIBLE);
-                songs.setAlpha(0f);
-                songs.animate().alpha(1f).setDuration(250).start();
-            }, e -> {});
-        }
 
         String about = m.description.isEmpty() ? "No description yet." : Html.fromHtml(m.description, Html.FROM_HTML_MODE_LEGACY).toString().trim();
         TextView desc = Ui.text(this, about, 14, Ui.MUTED, false);
