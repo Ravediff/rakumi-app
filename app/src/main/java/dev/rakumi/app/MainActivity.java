@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
         } else nav.setPadding(Ui.dp(6), Ui.dp(8), Ui.dp(6), Ui.dp(8));
         for (int i = 0; i < TABS.length; i++) {
             final int k = i;
-            if (i == 3) addNavButton(wide, R.drawable.ic_chat, "Social", "social", v -> SocialActivity.open(this, "chats.html"));
+            if (i == 3) addNavButton(wide, R.drawable.ic_chat, "Social", "social", v -> SocialActivity.open(this, "forum.html"));
             LinearLayout b = Ui.col(this);
             b.setGravity(Gravity.CENTER);
             b.setPadding(0, Ui.dp(4), 0, Ui.dp(4));
@@ -179,7 +179,7 @@ public class MainActivity extends Activity {
         Uri u = i == null ? null : i.getData();
         if (u == null) return;
         String path = u.getPath() == null ? "" : u.getPath();
-        for (String p : new String[]{"chats", "friends", "lists", "profile", "forum", "whatsnew"}) {
+        for (String p : new String[]{"chats", "friends", "lists", "profile", "forum", "hangout", "levels", "calendar", "whatsnew"}) {
             if (path.contains("/" + p)) {
                 String page = p + ".html" + (u.getEncodedQuery() != null ? "?" + u.getEncodedQuery() : "") + (u.getEncodedFragment() != null ? "#" + u.getEncodedFragment() : "");
                 SocialActivity.open(this, page);
@@ -471,18 +471,8 @@ public class MainActivity extends Activity {
         draw[0].run();
     }
 
-    /** legend: the All time board, where the top 3 get more (a halo in their metal, a faster shine, a sparkle). */
-    View boardRow(int rank, JSONObject r, boolean mine, boolean legend) {
-        JSONObject u = r.optJSONObject("user");
-        LinearLayout row = Ui.row(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(Ui.dp(12), Ui.dp(10), Ui.dp(14), Ui.dp(10));
-        row.setBackground(mine ? Ui.round(Ui.SURFACE2, 14) : Ui.focusable(Ui.SURFACE, 14));
-        row.setFocusable(true); row.setClickable(true);
-        row.setOnClickListener(v -> SocialActivity.open(this, "profile.html#@" + u.optString("code")));
-        TextView n = Ui.text(this, String.valueOf(rank), 15, rank <= 3 ? Ui.ACCENT : Ui.MUTED, true);
-        n.setGravity(Gravity.CENTER);
-        row.addView(n, Ui.lp(Ui.dp(26), Ui.WRAP));
+    /** Someone's profile picture, over their initial (which stays if there's no picture or it doesn't load). */
+    FrameLayout face(JSONObject u) {
         String name = u.optString("name", "?");
         TextView av = Ui.text(this, name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(), 14, Color.WHITE, true);
         av.setGravity(Gravity.CENTER);
@@ -500,6 +490,82 @@ public class MainActivity extends Activity {
             face.addView(pic, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
             Images.load(pic, Net.PROXY + "/acct/pic/" + u.optString("id") + "?v=" + u.optLong("pic"), Ui.dp(32));
         }
+        return face;
+    }
+
+    /** "From the forum": the question of the week, the latest threads and who's in the Hangout. It comes with the pulse. */
+    void rakumiForum() {
+        LinearLayout box = Ui.col(this);
+        homeList.addView(box, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(16), Ui.dp(22), Ui.dp(16), 0));
+        box.setVisibility(View.GONE);
+        withPulse(d -> {
+            JSONObject f = d.optJSONObject("forum");
+            if (f == null) return;
+            box.removeAllViews();
+            box.setVisibility(View.VISIBLE);
+            box.addView(Ui.heading(this, "From the forum", 18));
+            JSONObject w = f.optJSONObject("week"), users = f.optJSONObject("users");
+            if (w != null) {
+                LinearLayout q = Ui.col(this);
+                q.setPadding(Ui.dp(16), Ui.dp(14), Ui.dp(16), Ui.dp(14));
+                q.setBackground(Ui.focusable(Ui.SURFACE2, 14));
+                q.setFocusable(true); q.setClickable(true);
+                q.addView(Ui.text(this, "Question of the week", 12, Ui.ACCENT, true));
+                q.addView(Ui.text(this, w.optString("title"), 16, Ui.TEXT, true), Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(3), 0, Ui.dp(3)));
+                int n = w.optInt("replies");
+                q.addView(Ui.text(this, n > 0 ? "Answers: " + n : "Be the first to answer", 12, Ui.MUTED, false));
+                q.setOnClickListener(v -> SocialActivity.open(this, "forum.html?t=" + Uri.encode(w.optString("id"))));
+                box.addView(q, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
+            }
+            org.json.JSONArray a = f.optJSONArray("threads");
+            for (int i = 0, n = 0; a != null && i < a.length() && n < 3; i++) {
+                JSONObject x = a.optJSONObject(i);
+                if (x == null || (w != null && x.optString("id").equals(w.optString("id")))) continue;
+                String by = x.isNull("lastuid") || x.optString("lastuid").isEmpty() ? x.optString("uid") : x.optString("lastuid");
+                JSONObject u = users == null ? null : users.optJSONObject(by);
+                if (u == null) u = new JSONObject();
+                View row = forumRow(face(u), x.optString("title"), (u.has("code") || "rakumi".equals(u.optString("id")) ? u.optString("name") : "Deleted user") + " · Replies: " + x.optInt("replies"), "forum.html?t=" + Uri.encode(x.optString("id")));
+                box.addView(row, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(6), 0, 0));
+                n++;
+            }
+            int here = f.optInt("hang");
+            box.addView(forumRow(Ui.icon(this, R.drawable.ic_forum, Ui.ACCENT), "Start a thread", "Ask something, recommend a show", "forum.html?new=1"), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(6), 0, 0));
+            box.addView(forumRow(Ui.icon(this, R.drawable.ic_bubbles, Ui.ACCENT), "Hangout", here > 0 ? here + " here now" : "See who's online and say hi", "hangout.html"), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(6), 0, 0));
+        });
+    }
+
+    View forumRow(View lead, String title, String sub, String page) {
+        LinearLayout row = Ui.row(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(12), Ui.dp(10), Ui.dp(14), Ui.dp(10));
+        row.setBackground(Ui.focusable(Ui.SURFACE, 14));
+        row.setFocusable(true); row.setClickable(true);
+        row.setOnClickListener(v -> SocialActivity.open(this, page));
+        int s = lead instanceof FrameLayout ? 34 : 24, m = (34 - s) / 2;
+        row.addView(lead, Ui.lp(Ui.dp(s), Ui.dp(s), Ui.dp(m), 0, Ui.dp(12 + m), 0));
+        LinearLayout c = Ui.col(this);
+        TextView t = Ui.text(this, title, 14, Ui.TEXT, true);
+        t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        c.addView(t);
+        c.addView(Ui.text(this, sub, 12, Ui.MUTED, false));
+        row.addView(c, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        return row;
+    }
+
+    /** legend: the All time board, where the top 3 get more (a halo in their metal, a faster shine, a sparkle). */
+    View boardRow(int rank, JSONObject r, boolean mine, boolean legend) {
+        JSONObject u = r.optJSONObject("user");
+        LinearLayout row = Ui.row(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(12), Ui.dp(10), Ui.dp(14), Ui.dp(10));
+        row.setBackground(mine ? Ui.round(Ui.SURFACE2, 14) : Ui.focusable(Ui.SURFACE, 14));
+        row.setFocusable(true); row.setClickable(true);
+        row.setOnClickListener(v -> SocialActivity.open(this, "profile.html#@" + u.optString("code")));
+        TextView n = Ui.text(this, String.valueOf(rank), 15, rank <= 3 ? Ui.ACCENT : Ui.MUTED, true);
+        n.setGravity(Gravity.CENTER);
+        row.addView(n, Ui.lp(Ui.dp(26), Ui.WRAP));
+        String name = u.optString("name", "?");
+        FrameLayout face = face(u);
         row.addView(face, Ui.lp(Ui.dp(32), Ui.dp(32), Ui.dp(6), 0, Ui.dp(10), 0));
         // The name and its effects, as on rakumi.net: a gold/silver/bronze shine for the top 3 (a crown on #1),
         // a fire aura for long streaks, a petal for owners, then the streak and one tag (Owner, Team or Founder).
@@ -661,6 +727,7 @@ public class MainActivity extends Activity {
             String season = mo < 3 ? "WINTER" : mo < 6 ? "SPRING" : mo < 9 ? "SUMMER" : "FALL";
             if (!homeManga) {
                 shelf("Trending anime", Api.vars("ANIME", "TRENDING_DESC"), true);
+                rakumiForum();
                 rakumiTop();
                 rakumiBoard();
                 shelf("Popular this season", Api.vars("ANIME", "POPULARITY_DESC").put("season", season).put("year", c.get(Calendar.YEAR)), false);
@@ -1102,6 +1169,13 @@ public class MainActivity extends Activity {
         option(play, "New-episode alerts", "A notification when a show on your Watching or Planning list gets a new episode.", new String[]{"On", "Off"},
                 Prefs.epAlerts() ? 0 : 1, i -> {
                     Prefs.epAlerts(i == 0);
+                    EpisodeJob.schedule(this);
+                    if (i == 0 && android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                        requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 41);
+                });
+        option(play, "Forum reply alerts", "A notification when someone replies to you in the forum.", new String[]{"On", "Off"},
+                Prefs.replyAlerts() ? 0 : 1, i -> {
+                    Prefs.replyAlerts(i == 0);
                     EpisodeJob.schedule(this);
                     if (i == 0 && android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                         requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 41);

@@ -1,5 +1,13 @@
 # Patch notes
 
+## v1.9.0 — 28 December 2026
+
+- **Forum on Home:** the question of the week and the latest threads are on Home, and Social now opens on the forum.
+- **New forum:** six categories, polls, likes, spoiler tags, and replies that quote someone.
+- **Hangout:** a room where everyone's profile picture floats around. Wave, chat and send emoji.
+- **Reply alerts:** a notification when someone replies to you in the forum. Turn it off in **Settings → Forum reply alerts**.
+- **Profiles:** your most watched anime and most read manga, with their covers.
+
 ## v1.8.7 — 13 December 2026
 
 - **New-episode alerts:** when a show on your Watching or Planning list gets a new episode, you get a notification. Tap it to start the episode. Turn it off in **Settings → New-episode alerts**.

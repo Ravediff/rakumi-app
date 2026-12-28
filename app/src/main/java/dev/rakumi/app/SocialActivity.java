@@ -29,8 +29,8 @@ import org.json.JSONObject;
  * and an episode shared at a moment starts right there.
  */
 public class SocialActivity extends Activity {
-    static final String[][] TABS = {{"Chats", "chats.html"}, {"Friends", "friends.html"}, {"Levels", "levels.html"}, {"Playlists", "lists.html"}, {"Profile", "profile.html"}, {"Forum", "forum.html"}};
-    static final int[] TAB_ICONS = {R.drawable.ic_chat, R.drawable.ic_heart_outline, R.drawable.ic_trophy, R.drawable.ic_library, R.drawable.ic_person, R.drawable.ic_info};
+    static final String[][] TABS = {{"Forum", "forum.html"}, {"Hangout", "hangout.html"}, {"Chats", "chats.html"}, {"Friends", "friends.html"}, {"Levels", "levels.html"}, {"Playlists", "lists.html"}, {"Profile", "profile.html"}};
+    static final int[] TAB_ICONS = {R.drawable.ic_forum, R.drawable.ic_bubbles, R.drawable.ic_chat, R.drawable.ic_heart_outline, R.drawable.ic_trophy, R.drawable.ic_library, R.drawable.ic_person};
     static final int FILE = 41;
 
     WebView web;
@@ -116,7 +116,7 @@ public class SocialActivity extends Activity {
         outer.setBackgroundColor(Ui.BG);
         setContentView(outer);
         String page = getIntent().getStringExtra("page");
-        web.loadUrl(Net.SITE + "/other/" + (page == null || page.isEmpty() ? "chats.html" : page));
+        web.loadUrl(Net.SITE + "/other/" + (page == null || page.isEmpty() ? "forum.html" : page));
     }
 
     void paintTabs(String url) {
@@ -162,7 +162,7 @@ public class SocialActivity extends Activity {
             b.addView(pill, Ui.lp(Ui.dp(56), Ui.dp(30)));
             b.addView(Ui.text(this, names[i], 11, on ? Ui.TEXT : Ui.FAINT, true), Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(4), 0, 0));
             b.setOnClickListener(v -> {
-                if (tab < 0) { web.loadUrl(Net.SITE + "/other/chats.html"); return; }
+                if (tab < 0) { web.loadUrl(Net.SITE + "/other/forum.html"); return; }
                 startActivity(new Intent(this, MainActivity.class).putExtra("tab", tab).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
                 finish();
                 overridePendingTransition(0, 0);

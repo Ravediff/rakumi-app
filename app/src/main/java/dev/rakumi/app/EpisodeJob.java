@@ -27,6 +27,7 @@ import java.util.Set;
  * New-episode notifications: every few hours (with a network), asks AniList which episodes of the shows in your
  * Watching and Planning lists aired since the last check, and posts one notification per show for episodes past
  * your progress. Same data as the website's bell; nothing goes through Rakumi's server.
+ * The same check also asks Rakumi for new forum replies to you, when you are signed in.
  */
 public class EpisodeJob extends JobService {
     static final int JOB_ID = 4107;
@@ -38,7 +39,7 @@ public class EpisodeJob extends JobService {
         JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
         if (js == null) return;
         Prefs.init(c);
-        if (!Prefs.epAlerts()) { js.cancel(JOB_ID); return; }
+        if (!Prefs.epAlerts() && !Prefs.replyAlerts()) { js.cancel(JOB_ID); return; }
         if (js.getPendingJob(JOB_ID) != null) return;
         js.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(c, EpisodeJob.class))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
@@ -60,6 +61,7 @@ public class EpisodeJob extends JobService {
     public boolean onStartJob(JobParameters params) {
         new Thread(() -> {
             try { check(getApplicationContext()); } catch (Exception e) { android.util.Log.w("Rakumi", "episode check", e); }
+            try { replies(getApplicationContext()); } catch (Exception e) { android.util.Log.w("Rakumi", "reply check", e); }
             jobFinished(params, false);
         }).start();
         return true;
@@ -115,5 +117,40 @@ public class EpisodeJob extends JobService {
                     .setContentIntent(pi).setAutoCancel(true).setWhen(s.optLong("airingAt") * 1000).setShowWhen(true);
             nm.notify(CHANNEL, id, b.build());
         }
+    }
+
+    /** Forum replies since the last check, one notification per thread. */
+    static void replies(Context c) throws Exception {
+        Account.init(c);
+        if (!Prefs.replyAlerts() || !Account.signedIn()) return;
+        if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+        JSONObject d = Account.call("notes", null, true);
+        JSONArray list = d.optJSONArray("notes");
+        JSONObject users = d.optJSONObject("users");
+        long last = Prefs.p.getLong("noteAt", 0), top = last;
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (list == null || nm == null) return;
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel("replies") == null) {
+            NotificationChannel ch = new NotificationChannel("replies", "Forum replies", NotificationManager.IMPORTANCE_DEFAULT);
+            ch.setDescription("When someone replies to you in the forum.");
+            nm.createNotificationChannel(ch);
+        }
+        Set<String> done = new HashSet<>();
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject n = list.getJSONObject(i);
+            long at = n.optLong("at");
+            top = Math.max(top, at);
+            String thread = n.optString("thread");
+            if (at <= last || n.optInt("seen") == 1 || !done.add(thread)) continue;  // newest first
+            JSONObject u = users == null ? null : users.optJSONObject(n.optString("by"));
+            String who = u == null ? "Someone" : u.optString("name", "Someone");
+            Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("https://rakumi.net/other/forum.html?t=" + Uri.encode(thread)), c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            PendingIntent pi = PendingIntent.getActivity(c, thread.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, "replies") : new Notification.Builder(c);
+            b.setSmallIcon(R.drawable.ic_chat).setContentTitle(who + ("quote".equals(n.optString("kind")) ? " replied to you" : " replied to your thread")).setContentText(n.optString("title"))
+                    .setContentIntent(pi).setAutoCancel(true).setWhen(at).setShowWhen(true);
+            nm.notify("replies", thread.hashCode(), b.build());
+        }
+        Prefs.p.edit().putLong("noteAt", top).apply();
     }
 }

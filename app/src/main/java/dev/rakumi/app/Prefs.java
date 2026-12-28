@@ -47,6 +47,9 @@ public final class Prefs {
     /** New-episode notifications for shows on your lists (see EpisodeJob). */
     public static boolean epAlerts() { return p == null || p.getBoolean("epAlerts", true); }
     public static void epAlerts(boolean v) { p.edit().putBoolean("epAlerts", v).apply(); }
+    /** Notifications for replies in the forum (see EpisodeJob). */
+    public static boolean replyAlerts() { return p == null || p.getBoolean("replyAlerts", true); }
+    public static void replyAlerts(boolean v) { p.edit().putBoolean("replyAlerts", v).apply(); }
     public static boolean heroTrailers() { return p == null || p.getBoolean("heroTrailers", true); }
     public static void heroTrailers(boolean v) { p.edit().putBoolean("heroTrailers", v).apply(); }
 
