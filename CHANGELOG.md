@@ -1,5 +1,14 @@
 # Patch notes
 
+## v1.10.0 — 29 December 2026
+
+- **Players switch by themselves:** pick Japanese, English dub or Italiano, and the app finds a player that works. If a video still won't start, tap **Not playing? Try another player**.
+- **Comments:** comment on every episode, anime and manga inside the app, with replies, likes and spoiler tags. They are the same comments as on rakumi.net.
+- **Episode live chat:** a new episode gets its own chat for 12 hours, under the player.
+- **Rewind:** your year in anime and manga is on Home from 31 December, with a picture to save and share.
+- **Your name and picture:** change them in **Settings → Change name or picture**.
+- **Simpler:** the server settings and the Hangout room are gone.
+
 ## v1.9.0 — 28 December 2026
 
 - **Forum on Home:** the question of the week and the latest threads are on Home, and Social now opens on the forum.

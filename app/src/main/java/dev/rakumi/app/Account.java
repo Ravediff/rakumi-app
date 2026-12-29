@@ -146,7 +146,7 @@ public final class Account {
             JSONObject b = new JSONObject().put("vid", vid()).put("app", true).put("ver", BuildConfig.VERSION_NAME).put("os", Build.VERSION.RELEASE)
                 .put("page", "app").put("lang", java.util.Locale.getDefault().getLanguage());
             boolean auth = signedIn();
-            Net.bg(() -> call("ping", b, auth), x -> {}, err -> {});
+            Net.bg(() -> call("ping", b, auth), x -> Servers.save(x.optJSONArray("srv")), err -> {});
         } catch (Exception ignored) {}
     }
 

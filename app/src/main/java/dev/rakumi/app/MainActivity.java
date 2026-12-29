@@ -179,7 +179,7 @@ public class MainActivity extends Activity {
         Uri u = i == null ? null : i.getData();
         if (u == null) return;
         String path = u.getPath() == null ? "" : u.getPath();
-        for (String p : new String[]{"chats", "friends", "lists", "profile", "forum", "hangout", "levels", "calendar", "whatsnew"}) {
+        for (String p : new String[]{"chats", "friends", "lists", "profile", "forum", "levels", "rewind", "calendar", "whatsnew"}) {
             if (path.contains("/" + p)) {
                 String page = p + ".html" + (u.getEncodedQuery() != null ? "?" + u.getEncodedQuery() : "") + (u.getEncodedFragment() != null ? "#" + u.getEncodedFragment() : "");
                 SocialActivity.open(this, page);
@@ -493,7 +493,25 @@ public class MainActivity extends Activity {
         return face;
     }
 
-    /** "From the forum": the question of the week, the latest threads and who's in the Hangout. It comes with the pulse. */
+    /** Rewind, your year in slides: on Home from 31 December to the end of January, if there is something to look back on. */
+    void rewindCard() {
+        Calendar c = Calendar.getInstance();
+        int mo = c.get(Calendar.MONTH), y = mo == Calendar.JANUARY ? c.get(Calendar.YEAR) - 1 : mo == Calendar.DECEMBER && c.get(Calendar.DAY_OF_MONTH) == 31 ? c.get(Calendar.YEAR) : 0;
+        if (y == 0 || !Store.anyIn(y)) return;
+        LinearLayout row = Ui.row(this);
+        row.setPadding(Ui.dp(16), Ui.dp(14), Ui.dp(14), Ui.dp(14));
+        row.setBackground(Ui.accentButton(14));
+        row.setFocusable(true); row.setClickable(true);
+        LinearLayout t = Ui.col(this);
+        t.addView(Ui.text(this, "Your " + y + " Rewind is here", 16, Color.WHITE, true));
+        t.addView(Ui.text(this, "What you watched and read this year", 13, 0xE6FFFFFF, false), Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(2), 0, 0));
+        row.addView(t, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        row.addView(Ui.icon(this, R.drawable.ic_play, Color.WHITE), Ui.lp(Ui.dp(22), Ui.dp(22)));
+        row.setOnClickListener(v -> SocialActivity.open(this, "rewind.html"));
+        homeList.addView(row, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(16), Ui.dp(16), Ui.dp(16), 0));
+    }
+
+    /** "From the forum": the question of the week, and the latest threads. It comes with the pulse. */
     void rakumiForum() {
         LinearLayout box = Ui.col(this);
         homeList.addView(box, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(16), Ui.dp(22), Ui.dp(16), 0));
@@ -528,9 +546,7 @@ public class MainActivity extends Activity {
                 box.addView(row, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(6), 0, 0));
                 n++;
             }
-            int here = f.optInt("hang");
             box.addView(forumRow(Ui.icon(this, R.drawable.ic_forum, Ui.ACCENT), "Start a thread", "Ask something, recommend a show", "forum.html?new=1"), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(6), 0, 0));
-            box.addView(forumRow(Ui.icon(this, R.drawable.ic_bubbles, Ui.ACCENT), "Hangout", here > 0 ? here + " here now" : "See who's online and say hi", "hangout.html"), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(6), 0, 0));
         });
     }
 
@@ -718,6 +734,7 @@ public class MainActivity extends Activity {
         homeList = Ui.col(this);
         homeList.setPadding(0, 0, 0, Ui.dp(28));
         buildHero();
+        rewindCard();
         continueBox = Ui.col(this);
         homeList.addView(continueBox);
         refreshContinue();
@@ -1125,6 +1142,7 @@ public class MainActivity extends Activity {
             ar.addView(Ui.gap(this, 10));
             ar.addView(Ui.button(this, R.drawable.ic_person, "My profile", false, v -> SocialActivity.open(this, "profile.html")), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
             acct.addView(ar);
+            acct.addView(Ui.button(this, "Change name or picture", false, v -> startActivity(new Intent(this, SocialActivity.class).putExtra("page", "profile.html").putExtra("edit", true))), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
             acct.addView(Ui.button(this, "Sign out", false, v -> new android.app.AlertDialog.Builder(this).setMessage("Sign out of Rakumi on this device?")
                     .setPositiveButton("Sign out", (d, w) -> Account.signOut(() -> { android.webkit.CookieManager.getInstance().removeAllCookies(null); android.webkit.WebStorage.getInstance().deleteAllData(); pages[3] = null; shown = -1; show(3); }))
                     .setNegativeButton("Cancel", null).show()), Ui.lp(Ui.WRAP, Ui.WRAP, 0, Ui.dp(10), 0, 0));
@@ -1150,18 +1168,12 @@ public class MainActivity extends Activity {
         lookT.addView(Ui.text(this, "Light or dark, colours and wallpapers.", 13, Ui.MUTED, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, 0, 0, Ui.dp(12)));
         lookT.addView(Ui.button(this, R.drawable.ic_palette, "Open the Theme studio", false, v -> startActivity(new Intent(this, ThemeActivity.class))), Ui.lp(Ui.MATCH, Ui.WRAP));
         LinearLayout play = section(col, "Watching");
-        option(play, "Audio", "Episodes start in this language. Italian when there is one.", new String[]{"Japanese", "English dub", "Italiano"},
+        option(play, "Language", "Episodes start in this language. Italian when there is a dub.", new String[]{"Japanese", "English dub", "Italiano"},
                 "en".equals(Prefs.audio()) ? 1 : "it".equals(Prefs.audio()) ? 2 : 0, i -> Prefs.audio(i == 1 ? "en" : i == 2 ? "it" : "ja"));
         String[] subCodes = {"it", "en", "es", "fr", "de", "pt", ""};
         int subAt = java.util.Arrays.asList(subCodes).indexOf(Prefs.sub());
-        option(play, "Subtitles", "Language the subtitles start in (on the Coral server).", new String[]{"Italiano", "English", "Español", "Français", "Deutsch", "Português", "Off"},
+        option(play, "Subtitles", "Language the subtitles start in. English is always there; others where the player has them.", new String[]{"Italiano", "English", "Español", "Français", "Deutsch", "Português", "Off"},
                 Math.max(0, subAt), i -> Prefs.sub(subCodes[i]));
-        String[] names = new String[Servers.ORDER.length];
-        int cur = 0;
-        for (int i = 0; i < names.length; i++) { names[i] = Servers.label(Servers.ORDER[i]); if (Servers.ORDER[i].equals(Prefs.server())) cur = i; }
-        option(play, "First video server", "Where episodes start.", names, cur, i -> Prefs.server(Servers.ORDER[i]));
-        option(play, "Switch servers automatically", "If a server doesn't load, try the next one.", new String[]{"On", "Off"},
-                Prefs.autoFailover() ? 0 : 1, i -> Prefs.autoFailover(i == 0));
         option(play, "Block ads", "Inside the video players and reader.", new String[]{"On", "Off"},
                 Prefs.adBlock() ? 0 : 1, i -> Prefs.adBlock(i == 0));
         option(play, "Trailers on Home", "Muted, behind the Home banner.", new String[]{"On", "Off"},

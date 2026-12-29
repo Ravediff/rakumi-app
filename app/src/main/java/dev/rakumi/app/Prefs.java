@@ -53,13 +53,6 @@ public final class Prefs {
     public static boolean heroTrailers() { return p == null || p.getBoolean("heroTrailers", true); }
     public static void heroTrailers(boolean v) { p.edit().putBoolean("heroTrailers", v).apply(); }
 
-    public static boolean autoFailover() { return p.getBoolean("autoFailover", true); }
-    public static void autoFailover(boolean v) { p.edit().putBoolean("autoFailover", v).apply(); }
-
-    /** First server. Italian subtitles only exist on Coral (vidrift), so it comes first when subtitles are Italian. */
-    public static String server() { return p.getString("server", "it".equals(sub()) ? "vidrift" : Servers.ORDER[0]); }
-    public static void server(String v) { p.edit().putString("server", v).apply(); }
-
     /** When the app last asked GitHub for a newer version (ms). */
     public static long updateCheckedAt() { return p.getLong("updateCheckedAt", 0); }
     public static void updateCheckedAt(long v) { p.edit().putLong("updateCheckedAt", v).apply(); }

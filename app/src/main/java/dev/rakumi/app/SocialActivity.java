@@ -21,6 +21,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -29,13 +30,14 @@ import org.json.JSONObject;
  * and an episode shared at a moment starts right there.
  */
 public class SocialActivity extends Activity {
-    static final String[][] TABS = {{"Forum", "forum.html"}, {"Hangout", "hangout.html"}, {"Chats", "chats.html"}, {"Friends", "friends.html"}, {"Levels", "levels.html"}, {"Playlists", "lists.html"}, {"Profile", "profile.html"}};
-    static final int[] TAB_ICONS = {R.drawable.ic_forum, R.drawable.ic_bubbles, R.drawable.ic_chat, R.drawable.ic_heart_outline, R.drawable.ic_trophy, R.drawable.ic_library, R.drawable.ic_person};
+    static final String[][] TABS = {{"Forum", "forum.html"}, {"Chats", "chats.html"}, {"Friends", "friends.html"}, {"Levels", "levels.html"}, {"Playlists", "lists.html"}, {"Profile", "profile.html"}};
+    static final int[] TAB_ICONS = {R.drawable.ic_forum, R.drawable.ic_chat, R.drawable.ic_heart_outline, R.drawable.ic_trophy, R.drawable.ic_library, R.drawable.ic_person};
     static final int FILE = 41;
 
     WebView web;
     LinearLayout tabs;
     ProgressBar bar;
+    TextView nameView;
     ValueCallback<Uri[]> pickCb;
     String syncedToken = null;
 
@@ -56,7 +58,8 @@ public class SocialActivity extends Activity {
         head.setPadding(Ui.dp(16), Ui.dp(14), Ui.dp(16), Ui.dp(10));
         LinearLayout titleRow = Ui.row(this);
         titleRow.addView(Ui.heading(this, "Social", 26), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
-        if (Account.signedIn()) titleRow.addView(Ui.text(this, Account.name(), 13, Ui.MUTED, true));
+        nameView = Ui.text(this, Account.name(), 13, Ui.MUTED, true);
+        titleRow.addView(nameView);
         head.addView(titleRow, Ui.lp(Ui.MATCH, Ui.WRAP));
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
@@ -85,7 +88,7 @@ public class SocialActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return route(r.getUrl()); }
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap f) { bar.setVisibility(View.VISIBLE); }
-            @Override public void onPageFinished(WebView v, String url) { bar.setVisibility(View.GONE); sync(); paintTabs(url); }
+            @Override public void onPageFinished(WebView v, String url) { bar.setVisibility(View.GONE); if (url.contains("/rewind")) rewind(); sync(); if (edit && url.contains("/profile")) editProfile(); paintTabs(url); }
         });
         web.setWebChromeClient(new WebChromeClient() {
             // Profile pictures and other uploads: the phone's own picker.
@@ -116,7 +119,61 @@ public class SocialActivity extends Activity {
         outer.setBackgroundColor(Ui.BG);
         setContentView(outer);
         String page = getIntent().getStringExtra("page");
+        edit = getIntent().getBooleanExtra("edit", false);
         web.loadUrl(Net.SITE + "/other/" + (page == null || page.isEmpty() ? "forum.html" : page));
+    }
+
+    /** Settings → Change name or picture: opens the profile's own form once the page has it (again if the page reloads right after, to sync). */
+    boolean edit;
+    void editProfile() {
+        web.evaluateJavascript("(function f(n){var b=document.getElementById('pfx-edit');if(b){b.click();RakumiApp.editing()}else if(n<40)setTimeout(function(){f(n+1)},250)})(0)", null);
+    }
+
+    /**
+     * Rewind is worked out in the page from what this device watched and read: give it the app's history (once; it
+     * joins what the page has), and keep the picture it makes, which a web view can't download by itself.
+     */
+    boolean rewound;
+    void rewind() {
+        web.evaluateJavascript("(function(){if(window.__card)return;window.__card=1;document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[download]');if(!a)return;e.preventDefault();e.stopPropagation();"
+                + "var i=document.querySelector('.rw-card img');if(!i)return;var c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;c.getContext('2d').drawImage(i,0,0);RakumiApp.card(c.toDataURL('image/png'),a.download)},true)})()", null);
+        if (rewound) return;
+        rewound = true;
+        try {
+            JSONArray h = (JSONArray) Sync.localData().get("history");
+            if (h == null || h.length() == 0) return;
+            for (int i = 0; i < h.length(); i++) { JSONObject x = h.getJSONObject(i); if (!x.has("minutes") && x.optInt("dur") > 0) x.put("minutes", x.optInt("dur")); }
+            web.evaluateJavascript("(function(app){var k='rakumi:history',w=[];try{w=JSON.parse(localStorage.getItem(k)||'[]')}catch(e){}"
+                    + "var id=function(h){return [h.kind,h.id,h.ep,h.chapter].join(':')},seen={},n=0;w.forEach(function(h){seen[id(h)]=1});"
+                    + "app.forEach(function(h){if(!seen[id(h)]){seen[id(h)]=1;w.push(h);n++}});if(!n)return;"
+                    + "w.sort(function(a,b){return b.at-a.at});localStorage.setItem(k,JSON.stringify(w.slice(0,1000)));location.reload()})(" + h + ")", null);
+        } catch (Exception ignored) {}
+    }
+
+    /** Saves Rewind's picture to the phone's Pictures. */
+    void saveCard(String data, String name) {
+        if (android.os.Build.VERSION.SDK_INT < 29) { Ui.toast(this, "Take a screenshot to keep it on this version of Android."); return; }
+        Net.bg(() -> {
+            byte[] png = android.util.Base64.decode(data.substring(data.indexOf(',') + 1), android.util.Base64.DEFAULT);
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name);
+            v.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png");
+            v.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Rakumi");
+            Uri u = getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+            try (java.io.OutputStream o = getContentResolver().openOutputStream(u)) { o.write(png); }
+            return u;
+        }, u -> {
+            Ui.toast(this, "Saved to Pictures");
+            startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share your Rewind"));
+        }, e -> Ui.toast(this, "Couldn't save the picture."));
+    }
+
+    /** A new name or picture saved in the page: the app shows it too. */
+    void takeMe() {
+        if (!Account.signedIn()) return;
+        web.evaluateJavascript("(function(){try{return localStorage.getItem('rakumi:session')===" + JSONObject.quote(Account.token()) + "?localStorage.getItem('rakumi:me')||'':''}catch(e){return ''}})()", v -> {
+            try { String s = new JSONObject("{\"x\":" + v + "}").getString("x"); if (!s.isEmpty() && Account.signedIn()) { Account.setMe(new JSONObject(s)); nameView.setText(Account.name()); } } catch (Exception ignored) {}
+        });
     }
 
     void paintTabs(String url) {
@@ -221,8 +278,15 @@ public class SocialActivity extends Activity {
     }
 
     class Bridge {
+        @JavascriptInterface public void editing() { Net.MAIN.postDelayed(() -> edit = false, 3000); }
         /** The page's "Continue with Google": sign in through the browser. */
         @JavascriptInterface public void signIn() { Net.MAIN.post(() -> Account.signIn(SocialActivity.this)); }
+        /** Rewind's picture, as a PNG data address. */
+        @JavascriptInterface public void card(String data, String name) {
+            if (data == null || !data.startsWith("data:image/png;base64,") || data.length() > 12_000_000) return;
+            String n = name != null && name.matches("[\\w.-]{1,60}\\.png") ? name : "rakumi-rewind.png";
+            Net.MAIN.post(() -> saveCard(data, n));
+        }
     }
 
     @Override
@@ -236,6 +300,8 @@ public class SocialActivity extends Activity {
         super.onNewIntent(i);
         String page = i.getStringExtra("page");
         syncedToken = null;
+        edit = i.getBooleanExtra("edit", false);
+        rewound = false;
         if (page != null && !page.isEmpty()) web.loadUrl(Net.SITE + "/other/" + page);
         else web.reload();
     }
@@ -243,7 +309,7 @@ public class SocialActivity extends Activity {
     @Override
     public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
 
-    @Override protected void onPause() { super.onPause(); web.onPause(); }
+    @Override protected void onPause() { super.onPause(); takeMe(); web.onPause(); }
     @Override protected void onResume() { super.onResume(); web.onResume(); }
     @Override protected void onDestroy() { if (web != null) { web.loadUrl("about:blank"); web.destroy(); } super.onDestroy(); }
 

@@ -16,7 +16,7 @@ A native Android app (plain Java, no libraries, under 150 KB) for Rakumi:
 
 - Home, search, library, favourites and anime/manga pages built with native Android views
 - A native manga reader (long strip or page by page, right-to-left too) that ticks a chapter only when you reach its end
-- An episode player with server choice and automatic switching (the video itself comes from embed servers, in a WebView)
+- An episode player with language choice and automatic switching between players (the video itself comes from embed servers, in a WebView)
 - Image caching in memory and on disk
 - Android TV / Google TV: home-screen banner and full remote-control navigation
 - Portrait and landscape layouts (side menu and two-pane pages when wide), edge-to-edge on full-screen phones

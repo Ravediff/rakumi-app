@@ -162,6 +162,22 @@ public final class Ui {
         onBars(v, b -> v.setPadding(pl + (left ? b[0] : 0), pt + (top ? b[1] : 0), pr + (right ? b[2] : 0), pb + (bottom ? b[3] : 0)));
     }
 
+    /** Like pad on every side (top only if asked), and stays above the keyboard while you type. */
+    @SuppressWarnings("deprecation")
+    public static void padKeyboard(View v, boolean top) {
+        int pl = v.getPaddingLeft(), pt = v.getPaddingTop(), pr = v.getPaddingRight(), pb = v.getPaddingBottom();
+        onBars(v, b -> {
+            WindowInsets in = v.getRootWindowInsets();
+            int kb = in == null ? 0 : Build.VERSION.SDK_INT >= 30 ? in.getInsets(WindowInsets.Type.ime()).bottom : in.getSystemWindowInsetBottom();
+            boolean typing = kb > b[3];
+            v.setPadding(pl + b[0], pt + (top ? b[1] : 0), pr + b[2], pb + (typing ? 0 : b[3]));
+            // A smaller view, not more padding: scroll views then bring the box you type in into sight.
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
+            int m = typing ? kb : 0;
+            if (lp.bottomMargin != m) { lp.bottomMargin = m; v.setLayoutParams(lp); }
+        });
+    }
+
     public static boolean isTv() { return tv; }
     public static boolean landscape(Context c) { return c.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE; }
     /** Side-by-side layouts: landscape phones, tablets and TVs. */

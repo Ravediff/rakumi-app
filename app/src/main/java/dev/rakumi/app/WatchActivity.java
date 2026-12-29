@@ -16,7 +16,6 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -52,16 +51,19 @@ public class WatchActivity extends Activity {
     WebView web;
     ScrollView below;
     TextView titleView, hint, prevBtn, nextBtn;
-    LinearLayout serverRow;
+    boolean front, talks;
     View customView;
     WebChromeClient.CustomViewCallback customCb;
 
-    final Runnable watchdog = () -> { if (!alive) failover(); };
+    final Runnable watchdog = () -> { if (!alive) failover(false, false); };
+    /** The player has the episode but not this language: another one may. */
+    boolean noLang;
+    final Runnable langCheck = () -> { if (noLang) failover(false, true); };
     final Runnable ticker = new Runnable() {
         @Override public void run() {
             // Backup servers send no progress: count time on screen instead, and call it watched at 70%.
-            if (playStart > 0 && !isControl()) Account.server = server; Account.beat("anime", m, String.valueOf(ep));
-            if (!isControl() && playStart > 0 && !marked && m.duration > 0) {
+            if (playStart > 0 && !isControl()) { Account.server = server; Account.beat("anime", m, String.valueOf(ep)); }
+            if (!isControl() && !talks && playStart > 0 && !marked && m.duration > 0) {
                 double sec = playedSec + (System.currentTimeMillis() - playStart) / 1000.0;
                 if (sec > m.duration * 60 * 0.7) markWatched();
             }
@@ -80,7 +82,7 @@ public class WatchActivity extends Activity {
         ep = Math.max(1, getIntent().getIntExtra("ep", 1));
         jumpTo = Math.max(0, getIntent().getIntExtra("t", 0));
         // A shared moment starts on Vidrift, the player that can jump to a moment.
-        server = jumpTo > 0 ? "vidrift" : Prefs.server();
+        server = jumpTo > 0 ? "vidrift" : Servers.order().get(0);
 
         root = new FrameLayout(this);
         root.setBackgroundColor(Ui.BG);
@@ -110,75 +112,94 @@ public class WatchActivity extends Activity {
         nav.addView(nextBtn, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
         ((LinearLayout.LayoutParams) nextBtn.getLayoutParams()).setMargins(Ui.dp(10), 0, 0, 0);
         info.addView(nav, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(16), 0, 0));
-        info.addView(Ui.button(this, R.drawable.ic_info, "Episodes and details", false, v -> finish()), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
-        info.addView(Ui.button(this, R.drawable.ic_send, "Send to a friend", false, v -> send()), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
+        LinearLayout more = Ui.row(this);
+        more.addView(Ui.button(this, R.drawable.ic_info, "Episodes", false, v -> finish()), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        more.addView(Ui.gap(this, 10));
+        more.addView(Ui.button(this, R.drawable.ic_send, "Send to a friend", false, v -> send()), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        info.addView(more, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
         info.addView(Ui.text(this, "Tip: turn your phone sideways for full screen.", 12, Ui.FAINT, false), Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(12), 0, 0));
 
-        // Server and audio: two dropdowns side by side, like on the website.
-        serverRow = Ui.row(this);
-        info.addView(serverRow, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(22), 0, 0));
-        hint = Ui.text(this, "", 13, Ui.MUTED, false);
+        // Language, and the way out when a player doesn't work. Which player is used is the app's business.
+        langRow = Ui.row(this);
+        info.addView(langRow, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(20), 0, 0));
+        tryBtn = Ui.button(this, "Not playing? Try another player", false, v -> failover(true, false));
+        info.addView(tryBtn, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
+        hint = new TextView(this) {
+            @Override protected void onTextChanged(CharSequence t, int a, int b, int c) { super.onTextChanged(t, a, b, c); setVisibility(t.length() == 0 ? GONE : VISIBLE); }
+        };
+        hint.setTextSize(13);
+        hint.setTextColor(Ui.MUTED);
+        hint.setVisibility(View.GONE);
         info.addView(hint, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
-        info.addView(Ui.text(this, "If a server doesn't play, pick another one.", 12, Ui.FAINT, false),
-                Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(10), 0, 0));
 
-        // Episode comments, the same ones as under the episode on rakumi.net (The Anime Community). Loaded on tap.
-        talkBtn = Ui.button(this, R.drawable.ic_chat, "Episode comments", false, v -> { talkOpen = !talkOpen; talk(); });
-        info.addView(talkBtn, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(22), 0, 0));
+        // A new episode has a live chat for 12 hours; the comments are always there.
+        tabRow = Ui.row(this);
+        tabRow.setVisibility(View.GONE);
+        info.addView(tabRow, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(22), 0, 0));
+        chatBox = Ui.col(this);
+        chatBox.setVisibility(View.GONE);
+        info.addView(chatBox, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(14), 0, 0));
+        talk = new Talk(this);
+        info.addView(talk, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(22), 0, 0));
 
         setContentView(root);
-        Ui.pad(below, true, false, true, true);
+        Ui.padKeyboard(below, false);
         Ui.onBars(playerBox, b -> { boolean ch = b[1] != sys[1]; sys = b; if (ch) fit(getResources().getConfiguration()); });
         fit(getResources().getConfiguration());
         load(false);
         Net.MAIN.postDelayed(ticker, 15000);
     }
 
-    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
-    LinearLayout info;
-    TextView talkBtn;
-    WebView talkWeb;
-    boolean talkOpen;
-    int talkFor = -1;
+    LinearLayout info, langRow, tabRow, chatBox;
+    TextView tryBtn;
+    Talk talk;
+    Chat chat;
+    int chatEp;
+    long chatEnds;
 
-    static String hex(int c) { return String.format("#%06X", c & 0xFFFFFF); }
-
-    /** Shows or hides the comments for this episode (the embed loads only when opened, and again when the episode changes). */
-    @SuppressLint("SetJavaScriptEnabled")
-    void talk() {
-        talkBtn.setText(talkOpen ? "Hide comments" : "Episode comments");
-        if (!talkOpen) { if (talkWeb != null) talkWeb.setVisibility(View.GONE); return; }
-        if (talkWeb == null) {
-            talkWeb = new WebView(this);
-            talkWeb.setBackgroundColor(Ui.BG);
-            WebSettings s = talkWeb.getSettings();
-            s.setJavaScriptEnabled(true);
-            s.setDomStorageEnabled(true);
-            s.setSupportMultipleWindows(false);
-            talkWeb.setWebViewClient(new WebViewClient() {
-                // Links (profiles, signing in to comment) open in the browser.
-                @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                    if (!r.isForMainFrame()) return false;
-                    try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignored) {}
-                    return true;
-                }
-            });
-            // Scrolls inside itself instead of moving the page around it.
-            talkWeb.setOnTouchListener((v, e) -> { v.getParent().requestDisallowInterceptTouchEvent(e.getAction() != android.view.MotionEvent.ACTION_UP && e.getAction() != android.view.MotionEvent.ACTION_CANCEL); return false; });
-            info.addView(talkWeb, Ui.lp(Ui.MATCH, Ui.dp(560), 0, Ui.dp(12), 0, 0));
-        }
-        talkWeb.setVisibility(View.VISIBLE);
-        if (talkFor == ep) return;
-        talkFor = ep;
-        String html = "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
-                + "<style>body{margin:0;background:" + hex(Ui.BG) + ";color:" + hex(Ui.TEXT) + ";font-family:sans-serif}</style></head><body>"
-                + "<div id='anime-community-comment-section'></div><script>window.theAnimeCommunityConfig={AniList_ID:'" + m.id + "',episodeChapterNumber:'" + ep
-                + "',mediaType:'anime',removeBorder:'true',colorScheme:{primaryColor:'" + hex(Ui.ACCENT) + "',backgroundColor:'" + hex(Ui.BG) + "',dropDownTextColor:'" + hex(Ui.TEXT)
-                + "',strongTextColor:'" + hex(Ui.TEXT) + "',primaryTextColor:'" + hex(Ui.TEXT) + "',secondaryTextColor:'" + hex(Ui.MUTED) + "',iconColor:'" + hex(Ui.MUTED)
-                + "',accentColor:'rgba(255,255,255,0.08)'}};</script><script src='https://theanimecommunity.com/embed.js' defer></script></body></html>";
-        talkWeb.loadDataWithBaseURL(Net.SITE + "/other/watch.html", html, "text/html", "utf-8", null);
+    /** The live chat of this episode, if it aired in the last 12 hours (the website's rule and rooms). */
+    void openChat() {
+        if (chatEp == ep) return;
+        closeChat();
+        final int forEp = ep;
+        chatEp = ep;
+        boolean movie = "MOVIE".equals(m.format) && m.episodes <= 1;
+        boolean fresh = "RELEASING".equals(m.status) || "FINISHED".equals(m.status) && m.year >= java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) - 1;
+        if (movie || !fresh || ep != m.available()) return;
+        Net.bg(() -> {
+            JSONObject a = Net.anilist("query($id:Int,$ep:Int){ AiringSchedule(mediaId:$id,episode:$ep){ airingAt } }", new JSONObject().put("id", m.id).put("ep", forEp)).optJSONObject("AiringSchedule");
+            return a == null ? 0L : a.optLong("airingAt");
+        }, at -> {
+            long now = System.currentTimeMillis() / 1000;
+            if (forEp != ep || isFinishing() || at <= 0 || at > now || at + 12 * 3600 <= now) return;
+            chatEnds = at + 12 * 3600;
+            chat = new Chat(this, m.id + "-" + forEp, at, this::closeChat);
+            chatBox.removeAllViews();
+            long left = chatEnds - now;
+            chatBox.addView(Ui.text(this, "Closes in " + (left >= 3600 ? left / 3600 + " h" : Math.max(1, left / 60) + " min"), 12, Ui.FAINT, false), Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(2), 0, 0, Ui.dp(8)));
+            chatBox.addView(chat);
+            showTab(true);
+        }, e -> {});
+    }
+    void showTab(boolean live) {
+        tabRow.removeAllViews();
+        tabRow.addView(Ui.chip(this, "● Live chat", live, v -> showTab(true)));
+        tabRow.addView(Ui.gap(this, 8));
+        tabRow.addView(Ui.chip(this, "Comments", !live, v -> showTab(false)));
+        tabRow.setVisibility(View.VISIBLE);
+        chatBox.setVisibility(live ? View.VISIBLE : View.GONE);
+        talk.setVisibility(live ? View.GONE : View.VISIBLE);
+        if (chat != null) { if (live && front) chat.start(); else chat.stop(); }
+    }
+    void closeChat() {
+        if (chat != null) { chat.stop(); chat = null; }
+        chatBox.removeAllViews();
+        chatBox.setVisibility(View.GONE);
+        tabRow.setVisibility(View.GONE);
+        talk.setVisibility(View.VISIBLE);
     }
 
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     void buildWeb() {
         web = new WebView(this);
         web.setBackgroundColor(Color.BLACK);
@@ -244,7 +265,6 @@ public class WatchActivity extends Activity {
 
     boolean isControl() { return itMode || "vidrift".equals(server); }
     static boolean wantIt() { return "it".equals(Prefs.audio()); }
-    static String audioLabel() { String a = Prefs.audio(); return "en".equals(a) ? "English dub" : "it".equals(a) ? "Italiano" : "Japanese · subtitles"; }
     int total() { return m.available() > 0 ? m.available() : Integer.MAX_VALUE; }
 
     void paint() {
@@ -252,72 +272,41 @@ public class WatchActivity extends Activity {
         prevBtn.setEnabled(ep > 1); prevBtn.setAlpha(ep > 1 ? 1 : .4f);
         boolean hasNext = ep < total();
         nextBtn.setEnabled(hasNext); nextBtn.setAlpha(hasNext ? 1 : .4f);
-        serverRow.removeAllViews();
-        serverRow.addView(dropdown("SERVER", itMode ? "AnimeUnion" : Servers.label(server), v -> { if (!itMode) pickServer(); else Ui.toast(this, "The Italian dub has one source. Pick Japanese or English to choose a server."); }), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
-        View aud = dropdown("AUDIO", audioLabel(), v -> pickAudio());
-        serverRow.addView(aud, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
-        ((LinearLayout.LayoutParams) aud.getLayoutParams()).setMargins(Ui.dp(10), 0, 0, 0);
-    }
-
-    /** A labelled box that opens a list, with a down arrow. */
-    View dropdown(String label, String value, View.OnClickListener l) {
-        LinearLayout box = Ui.row(this);
-        box.setBackground(Ui.focusable(Ui.SURFACE2, 12));
-        box.setPadding(Ui.dp(14), Ui.dp(10), Ui.dp(10), Ui.dp(10));
-        box.setFocusable(true);
-        box.setClickable(true);
-        box.setOnClickListener(l);
-        LinearLayout c = Ui.col(this);
-        TextView a = Ui.text(this, label, 10, Ui.ACCENT, true);
-        a.setLetterSpacing(0.1f);
-        TextView b = Ui.text(this, value, 14, Ui.TEXT, true);
-        b.setSingleLine(true);
-        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        c.addView(a); c.addView(b, Ui.lp(Ui.MATCH, Ui.WRAP, 0, Ui.dp(2), 0, 0));
-        box.addView(c, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
-        box.addView(Ui.icon(this, R.drawable.ic_down, Ui.MUTED), Ui.lp(Ui.dp(20), Ui.dp(20)));
-        return box;
-    }
-
-    void pickServer() {
-        String[] labels = new String[Servers.ORDER.length];
-        int at = 0;
-        for (int i = 0; i < labels.length; i++) {
-            String k = Servers.ORDER[i];
-            labels[i] = Servers.label(k) + "  —  " + Servers.note(k) + (tried.contains(k) && !k.equals(server) ? " · didn't load" : "");
-            if (k.equals(server)) at = i;
+        langRow.removeAllViews();
+        String[] names = {"Japanese", "English dub", "Italiano"}, keys = {"ja", "en", "it"};
+        for (int i = 0; i < 3; i++) {
+            final String k = keys[i];
+            TextView c = Ui.chip(this, names[i], k.equals(Prefs.audio()), v -> language(k));
+            c.setSingleLine(true);
+            c.setPadding(Ui.dp(6), Ui.dp(11), Ui.dp(6), Ui.dp(11));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.WRAP, 1);
+            if (i > 0) lp.setMargins(Ui.dp(8), 0, 0, 0);
+            langRow.addView(c, lp);
         }
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Server")
-                .setSingleChoiceItems(labels, at, (d, i) -> {
-                    d.dismiss();
-                    String k = Servers.ORDER[i];
-                    if (!k.equals(server)) { server = k; Prefs.server(k); tried.clear(); load(false); }
-                }).show();
+        // The Italian dubs are plain files with one source: there is no other player to try.
+        tryBtn.setVisibility(itMode ? View.GONE : View.VISIBLE);
+        talk.show(m, ep);
+        openChat();
     }
 
-    void pickAudio() {
-        String[] labels = {"Japanese · subtitles", "English dub", "Italiano · when there is one"};
-        String cur = Prefs.audio();
-        int at = "en".equals(cur) ? 1 : "it".equals(cur) ? 2 : 0;
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Audio")
-                .setSingleChoiceItems(labels, at, (d, i) -> {
-                    d.dismiss();
-                    String a = i == 1 ? "en" : i == 2 ? "it" : "ja";
-                    if (!a.equals(Prefs.audio())) { Prefs.audio(a); tried.clear(); load(false); Ui.toast(this, i == 1 ? "English dub · not every episode has one" : i == 2 ? "Italian dub · from AnimeUnion, when there is one" : "Japanese with subtitles"); }
-                }).show();
+    void language(String k) {
+        if (k.equals(Prefs.audio())) return;
+        Prefs.audio(k);
+        server = Servers.order().get(0);
+        load(false);
     }
 
     static String attr(String s) { return s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;"); }
 
     void load(boolean auto) {
         if (!auto) tried.clear();
-        alive = false; marked = false; logged = false;
+        alive = false; marked = false; logged = false; talks = false; noLang = false; audioTries = 0;
+        Net.MAIN.removeCallbacks(langCheck);
         stopClock();
         Net.MAIN.removeCallbacks(watchdog);
-        if (Prefs.autoFailover()) Net.MAIN.postDelayed(watchdog, 25000);
+        Net.MAIN.postDelayed(watchdog, 25000);
         hint.setText("");
+        if (!wantIt()) itMode = false;
         paint();
 
         JSONObject w = Store.watching(m.id);
@@ -335,7 +324,6 @@ public class WatchActivity extends Activity {
             }, e -> { if (seq == loadSeq) { itMode = false; paint(); loadFrame(from); } });
             return;
         }
-        itMode = false;
         loadFrame(start);
     }
 
@@ -366,6 +354,7 @@ public class WatchActivity extends Activity {
     }
 
     void loadFrame(int start) {
+        // Players say where they are in different words; the page turns them all into the main player's.
         String src = Servers.url(server, m, ep, "en".equals(Prefs.audio()) ? "en" : "ja", start);
         // A tiny page on the site's own address holds the embed and passes the player's messages to the app.
         String html = "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
@@ -373,35 +362,65 @@ public class WatchActivity extends Activity {
                 + "<iframe id=f src=\"" + attr(src) + "\" allow=\"autoplay; fullscreen; picture-in-picture; encrypted-media\" allowfullscreen referrerpolicy=origin></iframe>"
                 + "<script>var f=document.getElementById('f');"
                 + "f.addEventListener('load',function(){RakumiPlayer.loaded()});"
-                + "addEventListener('message',function(e){if(e.source!==f.contentWindow)return;try{var d=e.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(x){return}}"
-                + "if(d&&typeof d==='object'&&typeof d.type==='string')RakumiPlayer.msg(JSON.stringify({type:d.type,currentTime:d.currentTime,duration:d.duration,anilist:d.anilist||null}))}catch(x){}});"
+                + "var K='" + server + "',O=new URL(f.src).origin;"
+                + "function out(o){o.server=K;RakumiPlayer.msg(JSON.stringify(o))}"
+                + "addEventListener('message',function(e){if(e.source!==f.contentWindow&&e.origin!==O)return;try{var d=e.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(x){return}}"
+                + "if(!d||typeof d!=='object')return;"
+                + "if(K==='vidrift'){if(typeof d.type==='string'&&d.type.indexOf('vidrift:')===0)out({type:d.type,currentTime:d.currentTime,duration:d.duration,anilist:d.anilist||null,audios:d.audios||null,audio:d.audio});return}"
+                + "var i=d.data&&typeof d.data==='object'?d.data:{},v=String(d.event||d.type||d.action||i.event||i.type||'').toLowerCase(),t=Number(d.time??d.currentTime??d.position??i.currentTime??i.time),u=Number(d.duration??i.duration);"
+                + "if(K==='zoko'&&v==='complete')return;"
+                + "if(/complete|ended|finish/.test(v))out({type:'vidrift:ended'});"
+                + "else if(/error|fail/.test(v))out({type:'vidrift:wont-play'});"
+                + "else if(isFinite(t)&&t>=0&&(/time|progress|watching|ping|play/.test(v)||isFinite(u)))out({type:'vidrift:progress',currentTime:t,duration:isFinite(u)?u:0})}catch(x){}});"
+                + "function audio(v){f.contentWindow.postMessage({type:'vidrift:set',audio:v},'*')}"
                 + (isControl() ? "f.addEventListener('load',function(){f.contentWindow.postMessage({type:'vidrift:get-state'},'*')});" : "")
                 + "function seek(t){try{f.contentWindow.postMessage({type:'vidrift:resume',currentTime:t},'*')}catch(x){}}"
                 + "</script></body></html>";
         web.loadDataWithBaseURL(Net.SITE + "/watch", html, "text/html", "utf-8", null);
     }
 
-    /** Next server nobody tried for this episode. */
-    void failover() {
+    /** The next player nobody tried for this episode. asked: you pressed the button; quiet: it works, but lacks this language. */
+    void failover(boolean asked, boolean quiet) {
         Net.MAIN.removeCallbacks(watchdog);
-        if (!Prefs.autoFailover()) return;
+        Net.MAIN.removeCallbacks(langCheck);
         tried.add(server);
-        Account.ev("fail", server);
-        String next = null;
-        for (String k : Servers.ORDER) if (!tried.contains(k)) { next = k; break; }
-        if (next == null) { hint.setText("None of the servers played this episode. Try again later, or switch audio in Settings."); return; }
-        String from = Servers.name(server);
+        if (!quiet && !(asked && talks && nowSec > 20)) Account.ev("fail", server);
+        String next = Servers.next(tried);
+        if (next == null && asked) { tried.clear(); tried.add(server); next = Servers.next(tried); }   // all tried: from the first again
+        if (next == null) {
+            if (!quiet) hint.setText("No player has this episode right now. Try again later, or try another language.");
+            return;
+        }
         server = next;
-        Ui.toast(this, from + " didn't load · switched to " + Servers.name(next));
+        Ui.toast(this, "Trying another player…");
         load(true);
     }
+
+    static final java.util.regex.Pattern JA = java.util.regex.Pattern.compile("japan|日本|\\bjpn?\\b|\\bja\\b|raw|sub", java.util.regex.Pattern.CASE_INSENSITIVE),
+            EN = java.util.regex.Pattern.compile("english|\\beng?\\b|dub", java.util.regex.Pattern.CASE_INSENSITIVE);
+    /** The main player lists its languages: pick yours, or move on when it isn't there (checked again after a moment, as the list can come in parts). */
+    void checkAudio(JSONObject d) {
+        org.json.JSONArray a = d.optJSONArray("audios");
+        if (a == null || a.length() == 0) return;
+        java.util.regex.Pattern re = "en".equals(Prefs.audio()) ? EN : JA;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject x = a.optJSONObject(i);
+            if (x == null || !re.matcher(x.optString("label")).find()) continue;
+            noLang = false;
+            Net.MAIN.removeCallbacks(langCheck);
+            if (!x.optString("value").equals(d.optString("audio")) && audioTries++ < 3) web.evaluateJavascript("audio(" + (x.opt("value") instanceof String ? JSONObject.quote(x.optString("value")) : x.opt("value")) + ")", null);
+            return;
+        }
+        if (!noLang) { noLang = true; Net.MAIN.postDelayed(langCheck, 4000); }
+    }
+    int audioTries;
 
     void go(int n) {
         if (n < 1 || n > total()) return;
         ep = n;
         jumpTo = 0; nowSec = 0;
+        server = Servers.order().get(0);
         load(false);
-        if (talkOpen) talk();
         below.scrollTo(0, 0);
     }
 
@@ -431,7 +450,9 @@ public class WatchActivity extends Activity {
         Account.status(m, "anime", String.valueOf(ep));
         JSONObject t = Store.track("anime", m.id);
         if (t == null || "planning".equals(t.optString("status"))) Store.setStatus(m, "current");
-        if (!isControl()) Store.saveWatching(m, ep, 0, 0);
+        // Keep the spot when it's the same episode on another player.
+        JSONObject w = Store.watching(m.id);
+        if (!isControl() && (w == null || w.optInt("ep") != ep)) Store.saveWatching(m, ep, 0, 0);
     }
 
     void stopClock() { if (playStart > 0) playedSec += (System.currentTimeMillis() - playStart) / 1000.0; playStart = 0; if (!logged) playedSec = 0; }
@@ -440,11 +461,13 @@ public class WatchActivity extends Activity {
     void onMsg(JSONObject d) {
         String type = d.optString("type");
         if (!type.startsWith("vidrift:")) return;
+        if (!itMode && d.has("server") && !server.equals(d.optString("server"))) return;   // the player before this one
+        if ("vidrift:state".equals(type)) checkAudio(d);
         if (!"vidrift:wont-play".equals(type)) { alive = true; Net.MAIN.removeCallbacks(watchdog); }
         switch (type) {
             case "vidrift:wont-play":
                 if (itMode) { itMode = false; paint(); hint.setText("The Italian dub didn't load, playing Japanese."); loadFrame(0); return; }
-                failover();
+                failover(false, false);
                 return;
             case "vidrift:episode":
             case "vidrift:unpaused": {
@@ -455,7 +478,7 @@ public class WatchActivity extends Activity {
             case "vidrift:ended": {
                 markWatched();
                 if (ep < total()) Store.saveWatching(m, ep + 1, 0, 0);
-                if (itMode && ep < total()) go(ep + 1);
+                if ((itMode || talks) && ep < total()) go(ep + 1);
                 return;
             }
             default:
@@ -463,7 +486,7 @@ public class WatchActivity extends Activity {
         if ("vidrift:unpaused".equals(type) || "vidrift:progress".equals(type)) firstPlay();
         double cur = d.optDouble("currentTime", -1), dur = d.optDouble("duration", 0);
         if (cur >= 0) nowSec = cur;
-        if ("vidrift:progress".equals(type)) Account.server = server; Account.beat("anime", m, String.valueOf(ep));
+        if ("vidrift:progress".equals(type)) { talks = true; Account.server = itMode ? "itdub" : server; Account.beat("anime", m, String.valueOf(ep)); }
         if ("vidrift:paused".equals(type)) Account.beatStop();
         // A shared moment: once the main player is playing, jump there (other servers took it in their address).
         if (jumpTo > 0 && isControl() && "vidrift:progress".equals(type)) { web.evaluateJavascript("seek(" + jumpTo + ")", null); Ui.toast(this, "Jumped to " + clock(jumpTo)); jumpTo = 0; }
@@ -480,7 +503,7 @@ public class WatchActivity extends Activity {
     class Bridge {
         @JavascriptInterface public void loaded() {
             Net.MAIN.post(() -> {
-                if (isControl()) { Net.MAIN.removeCallbacks(watchdog); if (Prefs.autoFailover()) Net.MAIN.postDelayed(watchdog, 15000); }
+                if (isControl()) { Net.MAIN.removeCallbacks(watchdog); if (!alive) Net.MAIN.postDelayed(watchdog, 15000); }
                 else {
                     // Backup players don't talk to us: a page that loads counts as working.
                     alive = true; Net.MAIN.removeCallbacks(watchdog);
@@ -494,13 +517,15 @@ public class WatchActivity extends Activity {
         }
     }
 
-    @Override protected void onPause() { super.onPause(); stopClock(); web.onPause(); Account.beatStop(); }
-    @Override protected void onResume() { super.onResume(); web.onResume(); if (logged && !isControl()) playStart = System.currentTimeMillis(); }
+    @Override protected void onPause() { super.onPause(); front = false; stopClock(); if (chat != null) chat.stop(); if (web != null) web.onPause(); Account.beatStop(); }
+    @Override protected void onResume() { super.onResume(); front = true; if (web == null) return; web.onResume(); talk.resume(); if (chat != null && chatBox.getVisibility() == View.VISIBLE) chat.start(); if (logged && !isControl()) playStart = System.currentTimeMillis(); }
 
     @Override
     protected void onDestroy() {
         Net.MAIN.removeCallbacks(watchdog);
+        Net.MAIN.removeCallbacks(langCheck);
         Net.MAIN.removeCallbacks(ticker);
+        if (chat != null) chat.stop();
         if (web != null) { web.loadUrl("about:blank"); web.destroy(); }
         super.onDestroy();
     }

@@ -285,7 +285,10 @@ public class DetailsActivity extends Activity {
             second.addView(relBtn, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
             ((LinearLayout.LayoutParams) relBtn.getLayoutParams()).setMargins(Ui.dp(10), 0, 0, 0);
         }
+        TextView talkBtn = Ui.button(this, R.drawable.ic_chat, "Comments", false, v -> TalkActivity.open(this, m));
+        if (m.related == null) { second.addView(talkBtn, new LinearLayout.LayoutParams(0, Ui.WRAP, 1)); ((LinearLayout.LayoutParams) talkBtn.getLayoutParams()).setMargins(Ui.dp(10), 0, 0, 0); }
         into.addView(second);
+        if (m.related != null) into.addView(talkBtn, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(18), Ui.dp(10), Ui.dp(18), 0));
 
 
         String about = m.description.isEmpty() ? "No description yet." : Html.fromHtml(m.description, Html.FROM_HTML_MODE_LEGACY).toString().trim();
@@ -308,13 +311,11 @@ public class DetailsActivity extends Activity {
         h.addView(t, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(18), Ui.dp(22), Ui.dp(18), 0));
         listNote = Ui.text(this, manga ? (chaptersLoading || chapters.isEmpty() ? "Loading chapters…" : "") : "", 13, Ui.FAINT, false);
         h.addView(listNote, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(18), Ui.dp(6), Ui.dp(18), Ui.dp(10)));
-        // Pick where it plays or reads from, right here (the player and reader start with it).
+        // Pick the language or where it reads from, right here (the player and reader start with it).
         LinearLayout picks = Ui.row(this);
         if (!manga) {
-            serverValue = new TextView[1]; audioValue = new TextView[1];
-            picks.addView(pickBox("SERVER", Servers.label(Prefs.server()), serverValue, v -> pickServer()), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
-            picks.addView(Ui.gap(this, 10));
-            picks.addView(pickBox("AUDIO", "en".equals(Prefs.audio()) ? "English dub" : "it".equals(Prefs.audio()) ? "Italiano" : "Japanese · subs", audioValue, v -> pickAudio()), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+            audioValue = new TextView[1];
+            picks.addView(pickBox("LANGUAGE", "en".equals(Prefs.audio()) ? "English dub" : "it".equals(Prefs.audio()) ? "Italiano" : "Japanese · subs", audioValue, v -> pickAudio()), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
             h.addView(picks, Ui.lp(Ui.MATCH, Ui.WRAP, Ui.dp(16), 0, Ui.dp(16), Ui.dp(12)));
         } else if (!"NOVEL".equals(m.format)) {
             sourceValue = new TextView[1];
@@ -345,7 +346,7 @@ public class DetailsActivity extends Activity {
         }
     }
 
-    TextView[] serverValue, audioValue, sourceValue;
+    TextView[] audioValue, sourceValue;
     /** A labelled box that opens a choice (value[0] is its text, to update later). */
     View pickBox(String label, String value, TextView[] out, View.OnClickListener l) {
         LinearLayout box = Ui.row(this);
@@ -366,18 +367,11 @@ public class DetailsActivity extends Activity {
         box.addView(Ui.icon(this, R.drawable.ic_down, Ui.MUTED), Ui.lp(Ui.dp(20), Ui.dp(20)));
         return box;
     }
-    void pickServer() {
-        String[] labels = new String[Servers.ORDER.length];
-        int at = 0;
-        for (int i = 0; i < labels.length; i++) { String k = Servers.ORDER[i]; labels[i] = Servers.label(k) + "  —  " + Servers.note(k); if (k.equals(Prefs.server())) at = i; }
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Server")
-            .setSingleChoiceItems(labels, at, (d, i) -> { d.dismiss(); Prefs.server(Servers.ORDER[i]); if (serverValue != null) serverValue[0].setText(Servers.label(Servers.ORDER[i])); }).show();
-    }
     void pickAudio() {
         String[] labels = {"Japanese · subtitles", "English dub", "Italiano · when there is one"};
         String[] names = {"Japanese · subs", "English dub", "Italiano"};
         String cur = Prefs.audio();
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Audio")
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Language")
             .setSingleChoiceItems(labels, "en".equals(cur) ? 1 : "it".equals(cur) ? 2 : 0, (d, i) -> { d.dismiss(); Prefs.audio(i == 1 ? "en" : i == 2 ? "it" : "ja"); if (audioValue != null) audioValue[0].setText(names[i]); }).show();
     }
     /** Manga: read from another site. Remembered for this title. */

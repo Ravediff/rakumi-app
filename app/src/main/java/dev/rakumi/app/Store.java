@@ -175,10 +175,29 @@ public final class Store {
             if (what.startsWith("Episode ")) { try { h.put("ep", Integer.parseInt(what.substring(8).trim())); } catch (Exception e) { h.put("ep", what.substring(8).trim()); } }
             else if (what.startsWith("Chapter ")) h.put("chapter", what.substring(8).trim());
             next.put(h);
-            for (int i = 0; i < history.length() && i < 999; i++) next.put(history.get(i));
+            // For Rewind: how long it ran and its genres, as the website keeps them.
+            if (!m.manga) h.put("minutes", m.duration > 0 ? m.duration : 24);
+            if (!m.genres.isEmpty()) h.put("genres", new JSONArray(m.genres));
+            for (int i = 0; i < history.length() && next.length() < 1000; i++) {
+                JSONObject o = history.getJSONObject(i);
+                if (o.optInt("id") == m.id && o.optString("kind").equals(m.kind()) && o.optString("what").equals(what)) continue;   // seen again: one entry, the newest
+                next.put(o);
+            }
             history = next;
             save("history", history);
         } catch (Exception ignored) {}
+    }
+
+    /** Anything watched or read in that year. */
+    static boolean anyIn(int year) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        for (int i = 0; i < history.length(); i++) {
+            JSONObject h = history.optJSONObject(i);
+            if (h == null) continue;
+            c.setTimeInMillis(h.optLong("at"));
+            if (c.get(java.util.Calendar.YEAR) == year) return true;
+        }
+        return false;
     }
 
     static long now() { return System.currentTimeMillis(); }
