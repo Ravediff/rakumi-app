@@ -12,8 +12,8 @@ public final class Servers {
     private Servers() {}
 
     static final List<String> ALL = Arrays.asList("vidrift", "aniembed", "zoko", "megaplay", "anilink", "animo", "vidnest");
-    /** The players Rakumi Live can use: they can start in the middle of an episode. */
-    static final List<String> LIVE = Arrays.asList("vidrift", "aniembed", "vidnest");
+    /** The players Rakumi Live can use, whatever the team's order: they start at a given second and report where they are. */
+    static final List<String> LIVE = Arrays.asList("zoko", "anilink", "vidrift");
 
     /** Keeps the server's answer for a day. */
     static void save(org.json.JSONArray a) {

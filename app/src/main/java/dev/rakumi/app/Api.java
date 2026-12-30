@@ -426,9 +426,9 @@ public final class Api {
         public String key() { return al + ":" + slug; }
     }
     static final Pattern AT_MEDIA = Pattern.compile("^https://[av]\\.animethemes\\.moe/[\\w.~-]+\\.(ogg|webm)$");
-    static final String AT_Q = "query($ids:[Int!]!){ findAnimeByExternalSite(site: ANILIST, id: $ids) { resources { nodes { site externalId } } animethemes { type slug "
-            + "song { title { romaji native } performances { as alias artist { ... on Artist { name { main } } } } } "
-            + "animethemeentries { episodes spoiler nsfw videos { nodes { link nc audio { link } } } } } } }";
+    static final String AT_Q = "query($ids:[Int!]!){ found: filterAnimeByExternalSite(site: ANILIST, id: $ids) { resources: resourcesV2 { site externalId } animethemes: themes { type slug "
+            + "song { title { romaji native } performances: staff { role as alias artist { name { main } } } } "
+            + "animethemeentries: entries { episodes spoiler nsfw videos { nodes { link nc audio { link } } } } } } }";
     static final Map<Integer, List<Theme>> THEMES = new HashMap<>();
 
     public static List<Theme> themes(int anilistId) throws Exception {
@@ -449,12 +449,11 @@ public final class Api {
             JSONObject d = Net.graphql("https://graphql.animethemes.moe/", AT_Q, new JSONObject().put("ids", arr));
             Map<Integer, List<Theme>> got = new HashMap<>();
             for (Integer id : chunk) got.put(id, new ArrayList<>());
-            JSONArray found = d.optJSONArray("findAnimeByExternalSite");
+            JSONArray found = d.optJSONArray("found");
             if (found != null) for (int j = 0; j < found.length(); j++) {
                 JSONObject a = found.getJSONObject(j);
                 int al = 0;
-                JSONObject res = a.optJSONObject("resources");
-                JSONArray nodes = res == null ? null : res.optJSONArray("nodes");
+                JSONArray nodes = a.optJSONArray("resources");
                 if (nodes != null) for (int k = 0; k < nodes.length(); k++) if ("ANILIST".equals(nodes.getJSONObject(k).optString("site"))) al = nodes.getJSONObject(k).optInt("externalId");
                 if (!chunk.contains(al)) continue;
                 List<Theme> list = parseThemes(a);
@@ -499,6 +498,8 @@ public final class Api {
             JSONArray ps = song == null ? null : song.optJSONArray("performances");
             if (ps != null) for (int j = 0; j < ps.length(); j++) {
                 JSONObject p = ps.getJSONObject(j);
+                /* Singers only, without composers and the like. */
+                if (!"Performance".equals(p.optString("role", "Performance"))) continue;
                 String n = p.isNull("as") ? "" : p.optString("as");
                 if (n.isEmpty() && !p.isNull("alias")) n = p.optString("alias");
                 JSONObject ar = p.optJSONObject("artist");

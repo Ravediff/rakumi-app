@@ -1,5 +1,10 @@
 # Patch notes
 
+## v1.10.1 — 30 December 2026
+
+- **Music is back:** openings and endings load again. AnimeThemes, where the songs come from, changed its service.
+- **Rakumi Live:** it only uses players that can stay in step with everyone else.
+
 ## v1.10.0 — 29 December 2026
 
 - **Players switch by themselves:** pick Japanese, English dub or Italiano, and the app finds a player that works. If a video still won't start, tap **Not playing? Try another player**.
