@@ -1,8 +1,37 @@
-# Rakumi for Android
+# Rakumi for Windows and Android
 
-The Android, Android TV and Google TV app for [Rakumi](https://rakumi.net): watch anime, read manga, and track it all.
+The apps for [Rakumi](https://rakumi.net): watch anime, read manga, and track it all.
 
-**[Download the latest APK](https://github.com/Ravediff/rakumi-app/releases/latest/download/Rakumi.apk)** · [Download page](https://rakumi.net/app/) · [Patch notes](CHANGELOG.md)
+| | Download | Needs |
+|---|---|---|
+| **Windows** | **[Rakumi-Windows.zip](https://github.com/Ravediff/rakumi-app/releases/download/win-2.0.0/Rakumi-Windows.zip)** | 64-bit Windows 10 or 11 |
+| **Android and Android TV** | **[Rakumi.apk](https://github.com/Ravediff/rakumi-app/releases/latest/download/Rakumi.apk)** | Android 7.0 or newer |
+
+[Download page](https://rakumi.net/app/) · [All releases](../../releases) · [Android patch notes](CHANGELOG.md)
+
+## Windows
+
+<img src="docs/shots/win-home.jpg" width="820" alt="Home in the Windows app">
+<p>
+<img src="docs/shots/win-anime.jpg" width="270" alt="An anime page">
+<img src="docs/shots/win-manga.jpg" width="270" alt="Manga on Home">
+<img src="docs/shots/win-theme.jpg" width="270" alt="The theme studio">
+</p>
+
+A native Windows program written in Rust, with its own screens:
+
+- Anime, manga, light novels, music, forum, schedule, friends, watch together, Rakumi Live, Rewind and the theme studio
+- No ads
+- Shows what you are watching, reading or listening to on Discord (can be turned off)
+- The same account, lists and theme as the website; it also works without an account
+- Portable: nothing to install, your data stays in the app's folder
+- Updates itself from this page
+
+**Install:** unzip the folder and open `Rakumi.exe`. Windows may show "Windows protected your PC", because the app is new and not signed. If you downloaded it from here, choose **More info**, then **Run anyway**.
+
+The source code in this repository is the Android app's.
+
+## Android
 
 <p>
 <img src="docs/shots/home.jpg" width="200" alt="Home">
@@ -11,7 +40,6 @@ The Android, Android TV and Google TV app for [Rakumi](https://rakumi.net): watc
 </p>
 <img src="docs/shots/landscape-home.jpg" width="620" alt="Landscape">
 
-## What it is
 A native Android app (plain Java, no libraries, under 150 KB) for Rakumi:
 
 - Home, search, library, favourites and anime/manga pages built with native Android views
@@ -25,12 +53,12 @@ A native Android app (plain Java, no libraries, under 150 KB) for Rakumi:
 
 Android 7.0 or newer.
 
-## Install
+### Install on Android
 1. Download `Rakumi.apk` from [Releases](../../releases/latest).
 2. Open it and allow installs from that app if Android asks.
 3. On a TV, copy the APK with a USB stick or a "send files to TV" app, then open it with a file manager.
 
-## Build it yourself
+### Build the Android app yourself
 Needs JDK 17 and the Android SDK (platform 35, build-tools 35).
 
 ```
