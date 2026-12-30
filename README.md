@@ -4,7 +4,7 @@ The apps for [Rakumi](https://rakumi.net): watch anime, read manga, and track it
 
 | | Download | Needs |
 |---|---|---|
-| **Windows** | **[Rakumi-Windows.zip](https://github.com/Ravediff/rakumi-app/releases/download/win-2.0.0/Rakumi-Windows.zip)** | 64-bit Windows 10 or 11 |
+| **Windows** | **[Rakumi-Windows.zip](https://github.com/Ravediff/rakumi-app/releases/download/win-2.0.1/Rakumi-Windows.zip)** | 64-bit Windows 10 or 11 |
 | **Android and Android TV** | **[Rakumi.apk](https://github.com/Ravediff/rakumi-app/releases/latest/download/Rakumi.apk)** | Android 7.0 or newer |
 
 [Download page](https://rakumi.net/app/) · [All releases](../../releases) · [Android patch notes](CHANGELOG.md)
